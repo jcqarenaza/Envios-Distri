@@ -765,7 +765,7 @@ tr.row-warn{background:rgba(138,106,10,.05)}
 // ═══════════════════════════════════════════
 // CONSTANTES
 // ═══════════════════════════════════════════
-const APP_VERSION = '20261204.1106'; // ← generado automáticamente por Claude al crear el archivo (YYYYMMDD.HHMM)
+const APP_VERSION = '20261204.1140'; // ← generado automáticamente por Claude al crear el archivo (YYYYMMDD.HHMM)
 const GAS_URL = 'https://script.google.com/macros/s/AKfycbwAhNnv4KL8J36WQ8wzqXWtXqFhTTJFuweFY2oMtdJVmNoZ_AI3DFGt5MQU8ioH7UYF/exec';
 const DEPOTS  = ['Pico','MDP','Bs As','Rosario'];
 const ROUTE_DEFS = [
@@ -3453,12 +3453,13 @@ function stopPrintQueue(){ if(_pqTimer){ clearInterval(_pqTimer); _pqTimer=null;
 async function pollPrintQueue(){
   if(_pqBusy || !currentUser || !currentUser.depot) return;
   const dep = currentUser.depot;
-  const printer = _printers[dep], etqPrinter = _printers[dep+'|et'];
+  let modo = 'ambos'; try{ modo = localStorage.getItem('dl_pq_modo') || 'ambos'; }catch(e){}
+  const printer = modo==='etiquetas' ? '' : _printers[dep], etqPrinter = modo==='rotulos' ? '' : _printers[dep+'|et'];
   if(!printer && !etqPrinter) return;
   _pqBusy = true;
   try{
     try{ await qzConnect(); }catch(e){ return; }          // sin QZ no reclamamos trabajos
-    const r = await gasPost('claimPrintJobs', { depot: currentUser.depot });
+    const r = await gasPost('claimPrintJobs', { depot: currentUser.depot, modo: modo });
     if(!r || !r.ok || !r.data) return;
     for(const j of (r.data.jobs||[])){
       try{
@@ -3498,6 +3499,9 @@ function renderPrintersCard(){
         <div style="display:flex;gap:6px"><input type="text" id="pe-${i}" list="qz-printers" value="${rEsc(_printers[d+'|et']||'')}" placeholder="Impresora de etiquetas" style="flex:1;min-width:0;padding:8px 11px;border:1.5px solid var(--border);border-radius:8px;font-size:.85rem;font-family:inherit;outline:none"/>
         <button class="btn bg" onclick="testEtq('${d}')" title="Imprime una etiqueta de prueba desde ESTA PC con QZ">Probar</button></div></div>`).join('')}
     </div>
+    <div style="margin-top:12px"><label style="display:block;font-size:.72rem;font-weight:700;color:var(--text2);margin-bottom:3px">Esta PC atiende la cola de impresión de su sucursal (se guarda solo en esta PC; si la rotuladora y la etiquetadora están en PCs distintas, elegí en cada una lo que tiene conectado)</label>
+      <select id="pc-modo" onchange="try{localStorage.setItem('dl_pq_modo',this.value)}catch(e){}" style="padding:8px 11px;border:1.5px solid var(--border);border-radius:8px;font-size:.85rem;font-family:inherit">
+        ${[['ambos','Rótulos y etiquetas'],['rotulos','Solo rótulos'],['etiquetas','Solo etiquetas']].map(o=>{let m='ambos';try{m=localStorage.getItem('dl_pq_modo')||'ambos'}catch(e){}return `<option value="${o[0]}"${m===o[0]?' selected':''}>${o[1]}</option>`}).join('')}</select></div>
     <div style="margin-top:12px"><label style="display:block;font-size:.72rem;font-weight:700;color:var(--text2);margin-bottom:3px">Giro del rótulo (PC42t: imprime 104 mm de ancho → va girado; papel en el driver: 110 x 150 mm)</label>
       <select id="pc-rot" style="padding:8px 11px;border:1.5px solid var(--border);border-radius:8px;font-size:.85rem;font-family:inherit">
         ${[[90,'Girado 90° (recomendado)'],[270,'Girado 270° (si sale al revés)'],[0,'Sin girar (papel 150 x 110)']].map(o=>`<option value="${o[0]}"${printRot()===o[0]?' selected':''}>${o[1]}</option>`).join('')}</select></div>
