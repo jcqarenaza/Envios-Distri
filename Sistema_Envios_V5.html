@@ -3326,7 +3326,7 @@ async function rotuloPng(p){
 async function qzPrint(printerName, payload){
   const list = Array.isArray(payload) ? payload : [payload];
   await qzConnect();
-  const cfg = qz.configs.create(printerName, { size: printRot()===0 ? {width:150,height:110} : {width:110,height:150}, units:'mm', margins:0, density:8, colorType:'blackwhite', scaleContent:false, interpolation:'nearest-neighbor', copies:1 });
+  const cfg = qz.configs.create(printerName, { size: printRot()===0 ? {width:150,height:110} : {width:110,height:150}, units:'mm', margins:0, colorType:'blackwhite', scaleContent:true, interpolation:'nearest-neighbor', copies:1 });
   const data = [];
   for(const x of list) data.push({ type:'pixel', format:'image', flavor:'base64', data: await rotuloPng(x) });
   await qz.print(cfg, data);
@@ -3406,8 +3406,7 @@ async function printHere(p, depot){  // p: un rótulo o lista de rótulos
     toast('🖨️ Rótulo enviado a '+printer);
   }catch(err){
     console.warn('[QZ]', err);
-    toast('⚠ QZ Tray no disponible — uso el diálogo del navegador');
-    browserPrint(p);
+    toast('⚠ No se pudo imprimir: '+((err&&err.message)||err)+' (revisá QZ Tray y el cartel Allow)');
   }
 }
 async function confirmPrint(){
