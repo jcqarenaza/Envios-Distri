@@ -781,7 +781,7 @@ tr.row-warn{background:rgba(138,106,10,.05)}
 // ═══════════════════════════════════════════
 // CONSTANTES
 // ═══════════════════════════════════════════
-const APP_VERSION = '20261204.1900'; // ← generado automáticamente por Claude al crear el archivo (YYYYMMDD.HHMM)
+const APP_VERSION = '20261204.1950'; // ← generado automáticamente por Claude al crear el archivo (YYYYMMDD.HHMM)
 const GAS_URL = 'https://script.google.com/macros/s/AKfycbwAhNnv4KL8J36WQ8wzqXWtXqFhTTJFuweFY2oMtdJVmNoZ_AI3DFGt5MQU8ioH7UYF/exec';
 const DEPOTS  = ['Pico','MDP','Bs As','Rosario'];
 const ROUTE_DEFS = [
@@ -3834,7 +3834,7 @@ async function confirmEtq(){
   const btn = document.getElementById('et-ok'); btn.disabled = true; btn.textContent = 'Imprimiendo...';
   const via = document.getElementById('et-via').value;
   try{ localStorage.setItem('dl_etq_via_'+currentUser.role, via); }catch(e){}
-  try{ await etqPrint(v.p, v.depot, v.copies, via); closeEtq(); }
+  try{ await etqPrint(v.p, v.depot, v.copies, via); const ec=document.getElementById('et-code'); if(ec){ ec.focus(); ec.select(); } }   // la ventana queda abierta para seguir imprimiendo
   catch(err){ toast('❌ '+(err.message||err)); }
   finally{ btn.disabled=false; btn.textContent='🏷️ Imprimir'; }
 }
