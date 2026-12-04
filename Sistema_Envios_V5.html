@@ -343,6 +343,13 @@ tr.row-warn{background:rgba(138,106,10,.05)}
 #dash-title em{font-style:normal;color:#3F6FD8}
 #dash-sub{font-size:.95rem;color:var(--text2);margin-top:8px}
 #view-dashboard .ph{margin-bottom:26px}
+
+/* ── Rótulos: remito clickeable ── */
+.remito-print{cursor:pointer;border-bottom:1px dashed #9db4e8;transition:.15s}
+.remito-print:hover{color:#1a3c78;border-bottom-color:#1a3c78;background:#E8F0FF;border-radius:6px}
+.remito-print .pi{font-size:.8em;opacity:.55;margin-left:3px}
+.pr-chk{display:flex;align-items:center;gap:8px;padding:9px 12px;border:1.5px solid var(--border);border-radius:12px;font-weight:700;font-size:.85rem;cursor:pointer;user-select:none}
+.pr-chk input{width:18px;height:18px;accent-color:#1a3c78}
 </style>
 </head>
 <body>
@@ -558,7 +565,7 @@ tr.row-warn{background:rgba(138,106,10,.05)}
 
     <!-- TRANSPORTES (admin) -->
     <div id="view-transportes" class="view">
-      <div class="ph"><div class="ph-left"><div class="pt">🚛 Transportes</div><div class="ps">Gestión de empresas de transporte por depósito</div></div></div>
+      <div class="ph"><div class="ph-left"><div class="pt">🚛 Transportes</div><div class="ps">Transportes por depósito e impresoras de rótulos</div></div></div>
       <div id="transportes-content"></div>
     </div>
 
@@ -640,6 +647,33 @@ tr.row-warn{background:rgba(138,106,10,.05)}
   </div>
 </div>
 
+
+<!-- MODAL IMPRIMIR RÓTULO -->
+<div class="mo" id="mo-print" style="z-index:500">
+  <div class="modal" style="width:620px;max-width:96vw">
+    <div class="confirm-title">🖨️ Imprimir rótulo</div>
+    <div id="pr-info" style="font-size:.85rem;margin-bottom:4px"></div>
+    <div id="pr-n" style="font-size:.82rem;font-weight:700;color:#1a3c78;margin-bottom:10px"></div>
+    <div style="font-size:.72rem;font-weight:700;color:var(--text2);text-transform:uppercase;letter-spacing:.4px;margin-bottom:6px">Bultos</div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px">
+      <label class="pr-chk"><input type="checkbox" id="pr-compras" onchange="prPreview()"> COMPRAS</label>
+      <label class="pr-chk"><input type="checkbox" id="pr-pwf" onchange="prPreview()"> PWF</label>
+      <label class="pr-chk"><input type="checkbox" id="pr-bateria" onchange="prPreview()"> BATERIA</label>
+      <label class="pr-chk"><input type="checkbox" id="pr-fragil" onchange="prPreview()"> FRAGIL</label>
+    </div>
+    <div id="pr-dest-wrap" style="margin-bottom:12px"><div style="font-size:.72rem;font-weight:700;color:var(--text2);text-transform:uppercase;letter-spacing:.4px;margin-bottom:6px">Imprimir en</div>
+      <select id="pr-dest" style="width:100%;padding:9px 11px;border:1.5px solid var(--border);border-radius:10px;font-size:.88rem;font-family:inherit"></select></div>
+    <div id="pr-hint" style="font-size:.78rem;color:var(--text3);margin-bottom:10px"></div>
+    <div style="width:100%;overflow:hidden;border:1.5px solid var(--border);border-radius:12px;background:#fff;height:262px;display:flex;justify-content:center;align-items:flex-start;padding-top:6px">
+      <iframe id="pr-frame" style="width:567px;height:416px;border:0;transform:scale(.6);transform-origin:top center;margin-bottom:-166px;pointer-events:none"></iframe>
+    </div>
+    <div class="mf">
+      <button class="btn bg" onclick="closePrint()">Cancelar</button>
+      <button class="btn bs" id="pr-ok" onclick="confirmPrint()">🖨️ Imprimir</button>
+    </div>
+  </div>
+</div>
+
 <div class="notif" id="notif-container"></div>
 <div id="toast"></div>
 
@@ -697,7 +731,7 @@ tr.row-warn{background:rgba(138,106,10,.05)}
 // ═══════════════════════════════════════════
 // CONSTANTES
 // ═══════════════════════════════════════════
-const APP_VERSION = '20261019.1200'; // ← generado automáticamente por Claude al crear el archivo (YYYYMMDD.HHMM)
+const APP_VERSION = '20261204.0826'; // ← generado automáticamente por Claude al crear el archivo (YYYYMMDD.HHMM)
 const GAS_URL = 'https://script.google.com/macros/s/AKfycbwAhNnv4KL8J36WQ8wzqXWtXqFhTTJFuweFY2oMtdJVmNoZ_AI3DFGt5MQU8ioH7UYF/exec';
 const DEPOTS  = ['Pico','MDP','Bs As','Rosario'];
 const ROUTE_DEFS = [
@@ -1290,6 +1324,7 @@ function startApp(){
   setTimeout(flushSyncQueue, 2000);
   startAutoRefresh();
   setTimeout(checkNotifications, 2000);
+  loadPrinters().then(startPrintQueue);
   // Mostrar botón TV para admin y readonly
   const btnTV = document.getElementById('btn-tv');
   if(btnTV) btnTV.style.display = (u.role==='admin'||u.role==='readonly') ? '' : 'none';
@@ -1297,6 +1332,7 @@ function startApp(){
 
 function logout(){
   stopAutoRefresh();
+  stopPrintQueue();
   currentUser=null;
   document.getElementById('app').style.display='none';
   document.getElementById('login-screen').style.display='flex';
@@ -1613,7 +1649,7 @@ function renderEnvios(){
       const modColor={'Cajón':'#dbeafe,#1e40af','Pallet':'#fef9c3,#854d0e','Bulto':'#dcfce7,#166534'};
       const modBadgeP=(mod,cant)=>{const [bg,co]=(modColor[mod]||'#f1f5f9,#475569').split(',');return mod?`<span style="display:inline-flex;align-items:center;gap:3px;padding:2px 8px;border-radius:6px;font-size:.72rem;font-weight:700;background:${bg};color:${co}">${modIcon[mod]||'📫'} ${mod} ×${normCant(cant)}</span>`:'<span style="color:var(--text3)">—</span>';};
       const tipoP=(t)=>t?`<span class="chip" style="background:#ede9fe;color:#6d28d9">${t}</span>`:'<span style="color:var(--text3)">—</span>';
-      const remitoP=`<td class="mono" style="color:var(--blue-md);font-weight:600">${esSistemaP(e)?badgeSistemaP+' ':''}<span>${e.remito}</span></td>`;
+      const remitoP=`<td class="mono" style="color:var(--blue-md);font-weight:600">${esSistemaP(e)?badgeSistemaP+' ':''}${remLink(e)}</td>`;
       const cargadoEn=e.fechaCarga||e.creadoEn||e.fecha;
       return `<tr style="background:rgba(245,158,11,0.04)"><td style="font-size:.78rem;color:#92400e">${fmtDT(cargadoEn)}</td><td><span class="chip">${e.origen}</span></td><td><span class="chip">${e.destino}</span></td>${remitoP}<td>${tipoP(e.tipo)}</td><td>${modBadgeP(e.modalidad,e.cantidad)}</td><td>${e.transporte||'—'}</td>${notaP}<td>${canDespachar?`<button class="btn bsm" style="background:#1a3c78;color:#fff;border:none;padding:5px 12px;border-radius:6px;font-size:.75rem;font-weight:600;cursor:pointer" onclick="despacharEnvio('${e.id}')">🚚 Despachar</button>`:''}</td></tr>`;
     }).join('');
@@ -1637,7 +1673,7 @@ function renderEnvios(){
   document.getElementById('th-acciones3').style.display=isAdmin?'':'none';
   const esSistema=(e)=>e.creadoPor==='sistema-remitos';
   const badgeSistema=`<span class="badge-sistema" title="Cargado automáticamente por el sistema de remitos">🤖 Auto</span>`;
-  const remitoCell=(e)=>isAdmin?`<td class="mono" style="color:var(--blue-md);font-weight:600;padding:4px 10px">${esSistema(e)?badgeSistema+' ':''}<input class="remito-edit" value="${e.remito}" data-orig="${e.remito}" onblur="editRemito('${e.id}',this)" onkeydown="if(event.key==='Enter')this.blur();if(event.key==='Escape'){this.value=this.dataset.orig;this.blur()}" title="Enter/Esc"/></td>`:`<td class="mono" style="color:var(--blue-md);font-weight:600">${esSistema(e)?badgeSistema+' ':''}<span>${e.remito}</span></td>`;
+  const remitoCell=(e)=>isAdmin?`<td class="mono" style="color:var(--blue-md);font-weight:600;padding:4px 10px">${esSistema(e)?badgeSistema+' ':''}<input class="remito-edit" value="${e.remito}" data-orig="${e.remito}" onblur="editRemito('${e.id}',this)" onkeydown="if(event.key==='Enter')this.blur();if(event.key==='Escape'){this.value=this.dataset.orig;this.blur()}" title="Enter/Esc"/> <span class="remito-print" onclick="openPrint('${e.id}')" title="Imprimir rótulo"><span class="pi">🖨</span></span></td>`:`<td class="mono" style="color:var(--blue-md);font-weight:600">${esSistema(e)?badgeSistema+' ':''}${remLink(e)}</td>`;
 
   // (edición via modal ✏️ — ver openEdicion())
 
@@ -1735,7 +1771,7 @@ function renderRecepcion(){
     const modColor={'Cajón':'#dbeafe,#1e40af','Pallet':'#fef9c3,#854d0e','Bulto':'#dcfce7,#166534'};
     const modBadgeFn=(mod,cant)=>{const modColor={'Cajón':'#dbeafe,#1e40af','Pallet':'#fef9c3,#854d0e','Bulto':'#dcfce7,#166534'};const modIcon={'Cajón':'📦','Pallet':'🟫','Bulto':'🎁'};const [bg,co]=(modColor[mod]||'#f1f5f9,#475569').split(',');return mod?`<span style="display:inline-flex;align-items:center;gap:3px;padding:2px 8px;border-radius:6px;font-size:.72rem;font-weight:700;background:${bg};color:${co}">${modIcon[mod]||'📫'} ${mod} ×${normCant(cant)}</span>`:'<span style="color:var(--text3)">—</span>';};
     const modBadge=modBadgeFn(e.modalidad,e.cantidad);
-    return `<tr class="${rCls(status)}"><td>${sBadge(status)}</td><td class="mono" style="font-weight:700;color:${col}">${fmtH(hrs)}</td><td class="mono">${fmtH(nL)}/${fmtH(aL)}</td><td>${prog(hrs,nL,aL,status)}</td><td>${fmtDT(e.fecha)}</td><td><span class="chip">${e.origen}</span></td><td><span class="chip">${e.destino}</span></td><td class="mono" style="color:var(--blue-md);font-weight:600">${e.creadoPor==='sistema-remitos'?'<span class="badge-sistema" title="Cargado automáticamente">🤖 Auto</span> ':''}${e.remito}</td><td style="font-size:.75rem">${e.tipo||'—'}</td><td>${modBadge}</td><td>${e.transporte||'—'}</td>${notaR}<td><button class="btn bs bsm" onclick="openModal('${e.id}')">✓ Recibir</button></td></tr>`;
+    return `<tr class="${rCls(status)}"><td>${sBadge(status)}</td><td class="mono" style="font-weight:700;color:${col}">${fmtH(hrs)}</td><td class="mono">${fmtH(nL)}/${fmtH(aL)}</td><td>${prog(hrs,nL,aL,status)}</td><td>${fmtDT(e.fecha)}</td><td><span class="chip">${e.origen}</span></td><td><span class="chip">${e.destino}</span></td><td class="mono" style="color:var(--blue-md);font-weight:600">${e.creadoPor==='sistema-remitos'?'<span class="badge-sistema" title="Cargado automáticamente">🤖 Auto</span> ':''}${remLink(e)}</td><td style="font-size:.75rem">${e.tipo||'—'}</td><td>${modBadge}</td><td>${e.transporte||'—'}</td>${notaR}<td><button class="btn bs bsm" onclick="openModal('${e.id}')">✓ Recibir</button></td></tr>`;
   }).join(''):`<tr><td colspan="13"><div class="empty"><div class="empty-icon">📭</div><div class="empty-text">Sin envíos pendientes para ${recepcionDepot}</div></div></td></tr>`;
 }
 
@@ -2249,6 +2285,7 @@ function renderTransportesView(){
   } else { traTemp=raw; }
   const content=document.getElementById('transportes-content');
   content.innerHTML=`
+    <div class="card" id="printers-card" style="margin-bottom:14px"></div>
     <div class="card" style="margin-bottom:14px">
       <div style="font-size:.78rem;font-weight:700;color:var(--text2);margin-bottom:8px;text-transform:uppercase;letter-spacing:.4px">➕ Agregar transporte</div>
       <div style="display:flex;gap:8px">
@@ -2262,6 +2299,7 @@ function renderTransportesView(){
       <button class="btn bg" onclick="renderTransportesView()">↺ Descartar</button>
     </div>`;
   buildTraGrid();
+  renderPrintersCard();
 }
 
 function buildTraGrid(){
@@ -3023,6 +3061,428 @@ function _resaltarFila(id){
   row.style.borderRadius = '4px';
   setTimeout(()=>{ row.style.background=''; row.style.outline=''; }, 2500);
 }
+
+
+// ═══════════════════════════════════════════
+// RÓTULOS DE ENVÍO — impresión (QZ Tray) + escaneo de código de barras
+// ═══════════════════════════════════════════
+// Datos fijos de cada sucursal (editar acá si cambia algo)
+const VENTAS_TEL = '0810-666-4500';
+const LOGOS = { distrisuper: 'data:image/png;base64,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' };
+const BRANCHES = {
+  'Pico':    { empresa:'Distrisuper', tag:'PICO',    sres:'DISTRISUPER S.A (PICO)',    dom:'Calle 15 Nº 258 - General Pico',            logo:'distrisuper' },
+  'MDP':     { empresa:'Distrisuper', tag:'MDP',     sres:'DISTRISUPER S.A (MDP)',     dom:'11 de Septiembre Nº 5957 - Mar del Plata',  logo:'distrisuper' },
+  'Bs As':   { empresa:'Dimes',       tag:'BS AS',   sres:'DIMES S.A (BS AS)',         dom:'Ricardo Palma Nº 2618 - Buenos Aires',      logo:'distrisuper' },
+  'Rosario': { empresa:'Dimes',       tag:'ROSARIO', sres:'DIMES S.A (ROSARIO)',       dom:'Avellaneda Nº 6074 - Rosario',              logo:'distrisuper' }
+};
+const QZ_SRC = 'https://cdn.jsdelivr.net/npm/qz-tray@2.2.5/qz-tray.js';
+
+function remLink(e){
+  if(!currentUser || currentUser.role==='readonly') return rEsc(e.remito);
+  return `<span class="remito-print" onclick="openPrint('${e.id}')" title="Imprimir rótulo">${rEsc(e.remito)}<span class="pi">🖨</span></span>`;
+}
+function rEsc(s){ return String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+function normRem(s){ return String(s||'').replace(/[^0-9A-Za-z]/g,'').toUpperCase(); }
+
+// ── Code128 (set C si es todo numérico par, si no set B) ─────────────────
+const C128 = ["11011001100", "11001101100", "11001100110", "10010011000", "10010001100", "10001001100", "10011001000", "10011000100", "10001100100", "11001001000", "11001000100", "11000100100", "10110011100", "10011011100", "10011001110", "10111001100", "10011101100", "10011100110", "11001110010", "11001011100", "11001001110", "11011100100", "11001110100", "11101101110", "11101001100", "11100101100", "11100100110", "11101100100", "11100110100", "11100110010", "11011011000", "11011000110", "11000110110", "10100011000", "10001011000", "10001000110", "10110001000", "10001101000", "10001100010", "11010001000", "11000101000", "11000100010", "10110111000", "10110001110", "10001101110", "10111011000", "10111000110", "10001110110", "11101110110", "11010001110", "11000101110", "11011101000", "11011100010", "11011101110", "11101011000", "11101000110", "11100010110", "11101101000", "11101100010", "11100011010", "11101111010", "11001000010", "11110001010", "10100110000", "10100001100", "10010110000", "10010000110", "10000101100", "10000100110", "10110010000", "10110000100", "10011010000", "10011000010", "10000110100", "10000110010", "11000010010", "11001010000", "11110111010", "11000010100", "10001111010", "10100111100", "10010111100", "10010011110", "10111100100", "10011110100", "10011110010", "11110100100", "11110010100", "11110010010", "11011011110", "11011110110", "11110110110", "10101111000", "10100011110", "10001011110", "10111101000", "10111100010", "11110101000", "11110100010", "10111011110", "10111101110", "11101011110", "11110101110", "11010000100", "11010010000", "11010011100", "11000111010"];
+function code128Bits(text){
+  const t = String(text);
+  const codes = [];
+  if(/^\d+$/.test(t) && t.length%2===0){
+    codes.push(105);
+    for(let i=0;i<t.length;i+=2) codes.push(parseInt(t.substr(i,2),10));
+  } else {
+    codes.push(104);
+    for(const ch of t){
+      const v = ch.charCodeAt(0)-32;
+      codes.push(v>=0&&v<=94 ? v : 0);
+    }
+  }
+  let sum = codes[0];
+  for(let i=1;i<codes.length;i++) sum += codes[i]*i;
+  codes.push(sum%103);
+  let bits = codes.map(c=>C128[c]).join('') + C128[106] + '11';
+  return bits;
+}
+function code128Svg(text, modMm, heightMm){
+  const bits = code128Bits(text);
+  const quiet = 10;
+  let d = '', i = 0;
+  while(i<bits.length){
+    if(bits[i]==='1'){
+      let j=i; while(j<bits.length && bits[j]==='1') j++;
+      d += `M${i+quiet} 0h${j-i}v1h-${j-i}z`;
+      i = j;
+    } else i++;
+  }
+  const w = bits.length + quiet*2;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} 1" preserveAspectRatio="none" width="${(w*modMm).toFixed(2)}mm" height="${heightMm}mm" shape-rendering="crispEdges"><path d="${d}" fill="#000"/></svg>`;
+}
+
+// ── Rótulo 150 x 110 mm, blanco y negro ──────────────────────────────────
+function rotuloFecha(iso){
+  const d = iso ? new Date(iso) : new Date();
+  const x = isNaN(d) ? new Date() : d;
+  return x.toLocaleDateString('es-AR',{day:'2-digit',month:'2-digit',year:'2-digit',timeZone:TZ});
+}
+function rotuloPayload(e, flags){
+  const tipo = String(e.tipo||'');
+  return {
+    remito: e.remito, origen: e.origen, destino: e.destino,
+    fecha: rotuloFecha(e.fechaCarga || e.fecha),
+    pwf: /web/i.test(tipo), compras: /compras/i.test(tipo),
+    bateria: !!(flags&&flags.bateria), fragil: !!(flags&&flags.fragil),
+    i: 1, n: normCant(e.cantidad)
+  };
+}
+// Rotación del rótulo al imprimir: la PC42t imprime máx. 104 mm de ancho, así que el
+// rótulo de 150x110 sale girado (papel 110 de ancho x 150 de largo). 0 = sin girar.
+function printRot(){ const r = parseInt(_printers && _printers._rot); return (r===0||r===90||r===270) ? r : 90; }
+function rotuloDoc(p, preview){
+  const list = Array.isArray(p) ? p : [p];
+  const rot = preview ? 0 : printRot();
+  const docs = list.map(rotuloOne);
+  const head0 = docs[0].slice(0, docs[0].indexOf('<body>')+6);
+  const segs = docs.map(d=>d.slice(d.indexOf('<body>')+6, d.indexOf('</body>')));
+  if(rot===0){
+    if(list.length===1) return docs[0];
+    return head0 + segs.join('') + '</body></html>';
+  }
+  const S = 0.94;                                   // 150x110 -> 141x103.4 mm (cabe en los 104 mm imprimibles)
+  const tr = rot===90 ? 'translate(106.7mm,4.5mm) rotate(90deg) scale('+S+')'
+                      : 'translate(3.3mm,145.5mm) rotate(-90deg) scale('+S+')';
+  const head = head0.replace('@page{size:150mm 110mm;margin:0}','@page{size:110mm 150mm;margin:0}')
+    .replace('</style>','html,body{width:110mm}.r{page-break-after:auto!important}.pg{width:110mm;height:150mm;position:relative;overflow:hidden;page-break-after:always}.pg:last-child{page-break-after:auto}.rw{position:absolute;left:0;top:0;width:150mm;height:110mm;transform-origin:0 0;transform:'+tr+'}</style>');
+  return head + segs.map(x=>'<div class="pg"><div class="rw">'+x+'</div></div>').join('') + '</body></html>';
+}
+function rotuloOne(p){
+  const o = BRANCHES[p.origen]  || { empresa:p.origen,  tag:String(p.origen).toUpperCase(),  dom:'', logo:'distrisuper' };
+  const d = BRANCHES[p.destino] || { sres:String(p.destino).toUpperCase(), dom:'' };
+  const logo = LOGOS[o.logo] || LOGOS.distrisuper;
+  const cb = (on,txt)=>`<div class="it"><div class="cb${on?' on':''}"></div><span>${txt}</span></div>`;
+  const code = normRem(p.remito);
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Rótulo ${rEsc(p.remito)}</title><style>
+@page{size:150mm 110mm;margin:0}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:150mm;background:#fff;color:#000;font-family:Arial,Helvetica,sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.r{page-break-after:always}.r:last-child{page-break-after:auto}
+.bul{position:relative}
+.nb{position:absolute;right:4mm;top:50%;transform:translateY(-50%);font-weight:700;font-size:20pt;border:.5mm solid #000;padding:.8mm 3mm;line-height:1.1}
+.r{width:150mm;height:110mm;border:.5mm solid #000;display:grid;grid-template-rows:20fr 29.5fr 16.5fr 20fr 24fr}
+.row{border-top:.3mm solid #000;display:grid;grid-template-columns:27.3mm 1fr;min-height:0}
+.lab{display:flex;align-items:center;justify-content:center;font-weight:700;font-size:11pt;text-decoration:underline}
+.val{border-left:.3mm solid #000;display:flex;align-items:center;padding-left:4mm;font-weight:700}
+.h{display:flex;align-items:center;justify-content:space-between;padding:0 4mm}
+.h .t1{font-weight:700;font-size:8.6pt;line-height:1.35}
+.h .t2{font-size:7.6pt;line-height:1.35}
+.h img{width:62mm;height:auto;display:block}
+.bul{border-top:.3mm solid #000;display:grid;grid-template-columns:27.3mm 62.7mm 1fr;align-items:center}
+.bul .lab{justify-content:flex-start;padding-left:4mm}
+.bul .col{display:flex;flex-direction:column;gap:2.4mm}
+.it{display:flex;align-items:center;gap:3mm;font-weight:700;font-size:13pt}
+.cb{width:6.4mm;height:6.4mm;border:.35mm solid #000;flex:none}
+.cb.on{background:#000}
+.ft{border-top:.3mm solid #000;display:grid;grid-template-columns:57mm 1fr;align-items:center}
+.ft .l{padding-left:4mm}
+.ft .l .a{font-weight:700;font-size:9.5pt}
+.ft .l .n{font-weight:700;font-size:13.5pt;margin:.8mm 0}
+.ft .b{display:flex;flex-direction:column;align-items:center;justify-content:center}
+.ft .b .tx{font-family:'Courier New',monospace;font-size:8.5pt;letter-spacing:.8mm;margin-top:.8mm}
+</style></head><body><div class="r">
+<div class="h"><div><div class="t1">ENVÍO DE: ${rEsc(o.empresa)} (${rEsc(o.tag)})</div><div class="t2">${rEsc(o.dom)}</div><div class="t2">Teléfono Ventas: ${VENTAS_TEL}</div></div><img src="${logo}" alt=""></div>
+<div class="row" style="grid-row:2"><div class="lab">Sres:</div><div class="val" style="font-size:18pt">${rEsc(d.sres)}</div></div>
+<div class="row" style="grid-row:3"><div class="lab">Domicilio:</div><div class="val" style="font-size:14pt">${rEsc(d.dom)}</div></div>
+<div class="bul"><div class="lab">Bultos</div>
+  <div class="col">${cb(p.compras,'COMPRAS')}${cb(p.bateria,'BATERIA')}</div>
+  <div class="col">${cb(p.pwf,'PWF')}${cb(p.fragil,'FRAGIL')}</div>${(p.n||1)>1?`<div class="nb">${p.i||1}/${p.n}</div>`:''}</div>
+<div class="ft"><div class="l"><div class="a">Remito</div><div class="n">${rEsc(p.remito)}</div><div class="a">Fecha: ${rEsc(p.fecha)}</div></div>
+  <div class="b">${code128Svg(code,0.625,14.8)}<div class="tx">${rEsc(p.remito)}</div></div></div>
+</div></body></html>`;
+}
+
+// ── Impresión: QZ Tray (directa) con respaldo del navegador ──────────────
+let _printers = {};
+try{ _printers = JSON.parse(localStorage.getItem('dl_printers')||'{}'); }catch(e){ _printers = {}; }
+async function loadPrinters(){
+  try{
+    const r = await gasPost('getPrinters');
+    if(r && r.ok && r.data){ _printers = r.data; localStorage.setItem('dl_printers', JSON.stringify(_printers)); }
+  }catch(e){ console.warn('[printers]', e); }
+}
+let _qzLoading = null;
+function loadQZ(){
+  if(window.qz) return Promise.resolve();
+  if(_qzLoading) return _qzLoading;
+  _qzLoading = new Promise((res,rej)=>{
+    const s = document.createElement('script');
+    s.src = QZ_SRC; s.onload = res;
+    s.onerror = ()=>{ _qzLoading=null; rej(new Error('No se pudo cargar QZ Tray')); };
+    document.head.appendChild(s);
+  });
+  return _qzLoading;
+}
+function withTimeout(p, ms, msg){
+  return Promise.race([p, new Promise((_,rej)=>setTimeout(()=>rej(new Error(msg)), ms))]);
+}
+async function qzConnect(){
+  await loadQZ();
+  if(qz.websocket.isActive()) return;
+  qz.security.setCertificatePromise((resolve)=>resolve());
+  qz.security.setSignaturePromise(()=>(resolve)=>resolve());
+  await withTimeout(qz.websocket.connect({retries:1, delay:1}), 15000, 'QZ Tray no responde (¿está abierto?)');
+}
+async function qzPrint(printerName, payload){
+  const list = Array.isArray(payload) ? payload : [payload];
+  await qzConnect();
+  const cfg = qz.configs.create(printerName, { size: printRot()===0 ? {width:150,height:110} : {width:110,height:150}, units:'mm', margins:0, colorType:'blackwhite', scaleContent:true, copies:1 });
+  await qz.print(cfg, list.map(x=>({ type:'pixel', format:'html', flavor:'plain', data: rotuloDoc(x) })));
+}
+function browserPrint(payload){
+  const f = document.createElement('iframe');
+  f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';
+  document.body.appendChild(f);
+  const doc = f.contentWindow.document;
+  doc.open(); doc.write(rotuloDoc(payload)); doc.close();
+  const go = ()=>{ try{ f.contentWindow.focus(); f.contentWindow.print(); }catch(e){ console.warn(e); } setTimeout(()=>f.remove(), 60000); };
+  const img = doc.querySelector('img');
+  if(img && !img.complete) img.onload = go; else setTimeout(go, 150);
+}
+
+// ── Modal de impresión ───────────────────────────────────────────────────
+let _prId = null;
+function prFlags(){
+  return {
+    compras: document.getElementById('pr-compras').checked, pwf: document.getElementById('pr-pwf').checked,
+    bateria: document.getElementById('pr-bateria').checked, fragil: document.getElementById('pr-fragil').checked
+  };
+}
+function prPayload(){
+  const e = envios.find(x=>x.id===_prId); if(!e) return null;
+  const p = rotuloPayload(e, prFlags());
+  Object.assign(p, prFlags());
+  return p;
+}
+function prList(){
+  const p = prPayload(); if(!p) return null;
+  const out = [];
+  for(let k=1;k<=p.n;k++) out.push(Object.assign({}, p, {i:k}));
+  return out;
+}
+function prPreview(){
+  const p = prPayload(); if(!p) return;
+  const nEl = document.getElementById('pr-n');
+  if(nEl) nEl.textContent = p.n>1 ? ('Se imprimirán '+p.n+' rótulos (1/'+p.n+' … '+p.n+'/'+p.n+')') : '';
+  document.getElementById('pr-frame').srcdoc = rotuloDoc(p, true);
+}
+function openPrint(id){
+  if(!currentUser || currentUser.role==='readonly'){ toast('Sin permiso para imprimir'); return; }
+  const e = envios.find(x=>x.id===id); if(!e) return;
+  _prId = id;
+  const base = rotuloPayload(e, {});
+  document.getElementById('pr-info').innerHTML = `<b class="mono">${rEsc(e.remito)}</b> · ${rEsc(e.origen)} → ${rEsc(e.destino)} · ${rEsc(e.tipo||'—')}`;
+  document.getElementById('pr-compras').checked = base.compras;
+  document.getElementById('pr-pwf').checked = base.pwf;
+  document.getElementById('pr-bateria').checked = false;
+  document.getElementById('pr-fragil').checked = false;
+  const isAdmin = currentUser.role==='admin';
+  const wrap = document.getElementById('pr-dest-wrap');
+  wrap.style.display = isAdmin ? '' : 'none';
+  if(isAdmin){
+    document.getElementById('pr-dest').innerHTML =
+      DEPOTS.map(d=>`<option value="${d}"${d===e.origen?' selected':''}>Impresora de ${d} (cola)</option>`).join('') +
+      '<option value="__local">Esta PC (diálogo del navegador)</option>';
+  } else {
+    const pn = _printers[currentUser.depot];
+    document.getElementById('pr-hint').textContent = pn ? ('Se imprime en: ' + pn) : 'Sin impresora configurada para tu depósito — se usará el diálogo del navegador.';
+  }
+  document.getElementById('pr-hint').style.display = isAdmin ? 'none' : '';
+  document.getElementById('mo-print').classList.add('open');
+  prPreview();
+}
+function closePrint(){ document.getElementById('mo-print').classList.remove('open'); _prId=null; }
+async function printHere(p, depot){  // p: un rótulo o lista de rótulos
+  const printer = _printers[depot];
+  if(!printer){ toast('Sin impresora configurada para '+depot+' — uso el diálogo del navegador'); browserPrint(p); return; }
+  try{
+    await qzPrint(printer, p);
+    toast('🖨️ Rótulo enviado a '+printer);
+  }catch(err){
+    console.warn('[QZ]', err);
+    toast('⚠ QZ Tray no disponible — uso el diálogo del navegador');
+    browserPrint(p);
+  }
+}
+async function confirmPrint(){
+  const p = prList(); if(!p) return;
+  const btn = document.getElementById('pr-ok'); btn.disabled = true; btn.textContent = 'Imprimiendo...';
+  try{
+    if(currentUser.role==='admin'){
+      const target = document.getElementById('pr-dest').value;
+      if(target==='__local') browserPrint(p);
+      else {
+        for(const one of p){
+          const r = await gasPost('enqueuePrint', { depot:target, payload:one });
+          if(!r || !r.ok) throw new Error((r&&r.error)||'No se pudo encolar');
+        }
+        toast('📨 '+p.length+' rótulo(s) enviado(s) a la cola de '+target+' — se imprimen solos en esa PC');
+      }
+    } else {
+      await printHere(p, currentUser.depot);
+    }
+    closePrint();
+  }catch(err){
+    toast('❌ '+(err.message||err));
+  }finally{
+    btn.disabled = false; btn.textContent = '🖨️ Imprimir';
+  }
+}
+
+// ── Cola de impresión: la PC del depósito imprime sola lo que mande el admin ─
+let _pqTimer = null, _pqBusy = false;
+function startPrintQueue(){
+  stopPrintQueue();
+  const u = currentUser;
+  if(!u || u.role!=='sucursal' || !u.depot) return;
+  _pqTimer = setInterval(pollPrintQueue, 10000);
+  setTimeout(pollPrintQueue, 4000);
+}
+function stopPrintQueue(){ if(_pqTimer){ clearInterval(_pqTimer); _pqTimer=null; } }
+async function pollPrintQueue(){
+  if(_pqBusy || !currentUser || !currentUser.depot) return;
+  const printer = _printers[currentUser.depot];
+  if(!printer) return;
+  _pqBusy = true;
+  try{
+    try{ await qzConnect(); }catch(e){ return; }          // sin QZ no reclamamos trabajos
+    const r = await gasPost('claimPrintJobs', { depot: currentUser.depot });
+    if(!r || !r.ok || !r.data) return;
+    for(const j of (r.data.jobs||[])){
+      try{
+        await qzPrint(printer, j.payload);
+        await gasPost('markPrintJob', { id:j.id, ok:true });
+        showNotif('🖨️ Rótulo impreso: '+rEsc(j.remito), 'info', 4000);
+      }catch(err){
+        await gasPost('markPrintJob', { id:j.id, ok:false, error:String((err&&err.message)||err) });
+      }
+    }
+  }catch(e){ console.warn('[cola impresión]', e); }
+  finally{ _pqBusy = false; }
+}
+
+// ── Configuración de impresoras (admin, en la vista Transportes) ─────────
+function renderPrintersCard(){
+  const host = document.getElementById('printers-card'); if(!host) return;
+  host.innerHTML = `
+    <div style="font-size:.78rem;font-weight:700;color:var(--text2);margin-bottom:4px;text-transform:uppercase;letter-spacing:.4px">🖨️ Impresoras de rótulos</div>
+    <div style="font-size:.78rem;color:var(--text3);margin-bottom:10px">Nombre exacto de la impresora en Windows, tal como figura en la PC de cada depósito (150 x 110 mm).</div>
+    <datalist id="qz-printers"></datalist>
+    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px">
+      ${DEPOTS.map((d,i)=>`<div><label style="display:block;font-size:.72rem;font-weight:700;color:var(--text2);margin-bottom:3px">${d}</label>
+        <div style="display:flex;gap:6px"><input type="text" id="pc-${i}" list="qz-printers" value="${rEsc(_printers[d]||'')}" placeholder="Nombre de la impresora" style="flex:1;min-width:0;padding:8px 11px;border:1.5px solid var(--border);border-radius:8px;font-size:.85rem;font-family:inherit;outline:none"/>
+        <button class="btn bg" onclick="testPrinter('${d}')" title="Manda un rótulo de prueba a la cola de ${d}">Probar</button></div></div>`).join('')}
+    </div>
+    <div style="margin-top:12px"><label style="display:block;font-size:.72rem;font-weight:700;color:var(--text2);margin-bottom:3px">Giro del rótulo (PC42t: imprime 104 mm de ancho → va girado; papel en el driver: 110 x 150 mm)</label>
+      <select id="pc-rot" style="padding:8px 11px;border:1.5px solid var(--border);border-radius:8px;font-size:.85rem;font-family:inherit">
+        ${[[90,'Girado 90° (recomendado)'],[270,'Girado 270° (si sale al revés)'],[0,'Sin girar (papel 150 x 110)']].map(o=>`<option value="${o[0]}"${printRot()===o[0]?' selected':''}>${o[1]}</option>`).join('')}</select></div>
+    <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
+      <button class="btn bs" onclick="savePrinters()">💾 Guardar impresoras</button>
+      <button class="btn bg" onclick="detectPrinters()">🔍 Detectar impresoras de esta PC</button>
+    </div>`;
+}
+async function savePrinters(){
+  const obj = {};
+  DEPOTS.forEach((d,i)=>{ obj[d] = (document.getElementById('pc-'+i).value||'').trim(); });
+  obj._rot = parseInt(document.getElementById('pc-rot').value);
+  const r = await gasPost('setPrinters', { printers: obj });
+  if(r && r.ok){ _printers = r.data || obj; localStorage.setItem('dl_printers', JSON.stringify(_printers)); toast('✅ Impresoras guardadas'); }
+  else toast('❌ '+((r&&r.error)||'No se pudo guardar (¿republicaste el Apps Script?)'));
+}
+async function detectPrinters(){
+  try{
+    await qzConnect();
+    const list = await qz.printers.find();
+    const arr = Array.isArray(list) ? list : [list];
+    document.getElementById('qz-printers').innerHTML = arr.map(n=>`<option value="${rEsc(n)}">`).join('');
+    toast('🔍 '+arr.length+' impresora(s) detectada(s) — elegilas en los campos');
+  }catch(err){ toast('❌ '+(err.message||'QZ Tray no disponible en esta PC')); }
+}
+async function testPrinter(depot){
+  const r0 = await gasPost('setPrinters', { printers: Object.assign({}, _printers, (()=>{ const o={}; DEPOTS.forEach((d,i)=>{ o[d]=(document.getElementById('pc-'+i).value||'').trim(); }); o._rot=parseInt(document.getElementById('pc-rot').value); return o; })()) });
+  if(r0 && r0.ok){ _printers = r0.data; localStorage.setItem('dl_printers', JSON.stringify(_printers)); }
+  const other = DEPOTS.find(d=>d!==depot);
+  const p = { remito:'0000-00000000', origen:depot, destino:other, fecha:rotuloFecha(), pwf:true, compras:false, bateria:false, fragil:false, i:1, n:1 };
+  const r = await gasPost('enqueuePrint', { depot, payload:p });
+  toast(r && r.ok ? '📨 Prueba enviada a la cola de '+depot : '❌ '+((r&&r.error)||'Error'));
+}
+
+// ── Escaneo de código de barras (lector tipo teclado: números + Enter) ───
+(function(){
+  let buf = '', times = [], lastT = 0, startEl = null, startVal = null;
+  const reset = ()=>{ buf=''; times=[]; startEl=null; startVal=null; };
+  function beep(ok){
+    try{
+      const ac = new (window.AudioContext||window.webkitAudioContext)();
+      const o = ac.createOscillator(), g = ac.createGain();
+      o.frequency.value = ok?1000:260; g.gain.value = .08;
+      o.connect(g); g.connect(ac.destination); o.start();
+      setTimeout(()=>{ o.stop(); ac.close(); }, ok?120:380);
+    }catch(e){}
+  }
+  function scanErr(msg){ beep(false); showNotif('📷 '+msg, 'alert', 8000); toast('📷 '+msg); }
+  function handleScan(raw){
+    const u = currentUser; if(!u || u.role==='readonly') return;
+    if(document.querySelector('.mo.open')){ scanErr('Cerrá la ventana abierta antes de escanear'); return; }
+    const vEl = document.querySelector('.view.active');
+    const view = vEl ? vEl.id.replace('view-','') : '';
+    const isSuc = u.role==='sucursal', dep = u.depot;
+    if(view!=='envios' && view!=='recepcion'){ scanErr('Andá a Envíos (para despachar) o Recepción (para recibir) y escaneá de nuevo'); return; }
+    const code = normRem(raw);
+    const e = envios.find(x=>normRem(x.remito)===code);
+    if(!e){ scanErr('El remito '+raw+' no existe en el sistema'); return; }
+    if(view==='envios'){
+      if(isSuc && e.origen!==dep){ scanErr('El remito '+e.remito+' pertenece a otra sucursal (sale de '+e.origen+' hacia '+e.destino+')'); return; }
+      if(e.estado==='preparado'){ beep(true); despacharEnvio(e.id); return; }
+      if(e.estado==='pendiente'){ scanErr('El remito '+e.remito+' ya fue despachado ('+fmtDT(e.fecha)+')'); return; }
+      if(e.estado==='recibido'){ scanErr('El remito '+e.remito+' ya fue despachado y recibido ('+fmtDT(e.fechaLlegada)+')'); return; }
+      scanErr('El remito '+e.remito+' tiene un estado desconocido: '+e.estado); return;
+    }
+    // Recepción
+    if(isSuc && e.destino!==dep){ scanErr('El remito '+e.remito+' pertenece a otra sucursal (va de '+e.origen+' a '+e.destino+')'); return; }
+    if(e.estado==='preparado'){ scanErr('El remito '+e.remito+' todavía no fue despachado desde '+e.origen); return; }
+    if(e.estado==='recibido'){ scanErr('El remito '+e.remito+' ya fue recibido ('+fmtDT(e.fechaLlegada)+')'); return; }
+    if(e.estado==='pendiente'){
+      beep(true);
+      if(!isSuc && recepcionDepot!==e.destino){ recepcionDepot = e.destino; renderRecepcion(); }
+      openModal(e.id); return;
+    }
+    scanErr('El remito '+e.remito+' tiene un estado desconocido: '+e.estado);
+  }
+  document.addEventListener('keydown', ev=>{
+    if(!currentUser || ev.ctrlKey || ev.altKey || ev.metaKey) return;
+    const now = performance.now();
+    if(ev.key==='Enter'){
+      if(buf.length>=6 && times.length>=6){
+        let sum = 0; for(let i=1;i<times.length;i++) sum += times[i]-times[i-1];
+        const avg = sum/(times.length-1);
+        if(avg<=60 && now-lastT<150){
+          ev.preventDefault(); ev.stopPropagation();
+          const code = buf;
+          if(startEl && startVal!==null && /^(INPUT|TEXTAREA)$/.test(startEl.tagName)) startEl.value = startVal; // deshace lo tipeado por el lector
+          reset(); handleScan(code); return;
+        }
+      }
+      reset(); return;
+    }
+    if(ev.key.length!==1) return;
+    if(buf==='' || now-lastT>100){
+      reset();
+      startEl = document.activeElement;
+      startVal = (startEl && typeof startEl.value==='string') ? startEl.value : null;
+    }
+    buf += ev.key; times.push(now); lastT = now;
+  }, true);
+})();
 
 // ═══════════════════════════════════════════
 // INIT
