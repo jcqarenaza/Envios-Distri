@@ -663,6 +663,10 @@ tr.row-warn{background:rgba(138,106,10,.05)}
       <div><div style="font-size:.72rem;font-weight:700;color:var(--text2);text-transform:uppercase;letter-spacing:.4px;margin-bottom:5px">Etiquetas a imprimir</div>
         <input type="number" id="et-copias" min="1" max="500" style="width:100%;padding:10px 12px;border:1.5px solid var(--border);border-radius:10px;font-size:1rem"/></div>
     </div>
+    <div id="et-via-wrap" style="margin-bottom:10px"><div style="font-size:.72rem;font-weight:700;color:var(--text2);text-transform:uppercase;letter-spacing:.4px;margin-bottom:5px">Imprimir</div>
+      <select id="et-via" style="width:100%;padding:9px 11px;border:1.5px solid var(--border);border-radius:10px;font-size:.88rem;font-family:inherit">
+        <option value="cola">En la impresora de la sucursal (la PC de la impresora la imprime sola)</option>
+        <option value="qz">Directo desde esta PC (QZ de esta PC)</option></select></div>
     <div id="et-warn" style="font-size:.78rem;color:var(--alert);font-weight:700;min-height:1em;margin-bottom:6px"></div>
     <div style="width:100%;height:330px;overflow:hidden;border:1.5px solid var(--border);border-radius:12px;background:#f7f9fc;display:flex;justify-content:center;align-items:center">
       <iframe id="et-frame" style="width:208px;height:167px;border:0;background:#fff;transform:scale(1.8);pointer-events:none"></iframe>
@@ -3601,8 +3605,8 @@ async function etqEnqueue(p, depot, copies){
   if(!r || !r.ok) throw new Error((r&&r.error)||'No se pudo enviar a la cola');
   toast('📨 '+copies+' etiqueta(s) enviada(s) a la impresora de '+depot);
 }
-async function etqPrint(p, depot, copies){
-  if(isMobileDevice()){ await etqEnqueue(p, depot, copies); return; }
+async function etqPrint(p, depot, copies, via){
+  if(isMobileDevice() || via==='cola'){ await etqEnqueue(p, depot, copies); return; }
   const name = _printers[depot+'|et'];
   if(!name){ toast('Sin impresora de etiquetas para '+depot+' — uso el diálogo del navegador'); etqBrowserPrint(p, copies); return; }
   try{
@@ -3637,6 +3641,9 @@ function openEtq(){
   const isAdmin = currentUser.role==='admin';
   document.getElementById('et-dep-wrap').style.display = isAdmin ? '' : 'none';
   if(isAdmin){ document.getElementById('et-dep').innerHTML = DEPOTS.map(d=>`<option value="${d}">${d} (${ETQ_INI[d]})</option>`).join(''); }
+  document.getElementById('et-via-wrap').style.display = isMobileDevice() ? 'none' : '';
+  let via = ''; try{ via = localStorage.getItem('dl_etq_via_'+currentUser.role) || ''; }catch(e){}
+  document.getElementById('et-via').value = via || (isAdmin ? 'cola' : 'qz');
   document.getElementById('et-code').value = ''; document.getElementById('et-cant').value = '1'; document.getElementById('et-copias').value = '1';
   document.getElementById('mo-etq').classList.add('open');
   etqPreview();
@@ -3647,7 +3654,9 @@ async function confirmEtq(){
   const v = etqValues();
   if(!v.p.code){ toast('Escribí el código o texto de la etiqueta'); return; }
   const btn = document.getElementById('et-ok'); btn.disabled = true; btn.textContent = 'Imprimiendo...';
-  try{ await etqPrint(v.p, v.depot, v.copies); closeEtq(); }
+  const via = document.getElementById('et-via').value;
+  try{ localStorage.setItem('dl_etq_via_'+currentUser.role, via); }catch(e){}
+  try{ await etqPrint(v.p, v.depot, v.copies, via); closeEtq(); }
   catch(err){ toast('❌ '+(err.message||err)); }
   finally{ btn.disabled=false; btn.textContent='🏷️ Imprimir'; }
 }
