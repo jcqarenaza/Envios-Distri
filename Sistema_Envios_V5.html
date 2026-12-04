@@ -781,7 +781,7 @@ tr.row-warn{background:rgba(138,106,10,.05)}
 // ═══════════════════════════════════════════
 // CONSTANTES
 // ═══════════════════════════════════════════
-const APP_VERSION = '20261204.1750'; // ← generado automáticamente por Claude al crear el archivo (YYYYMMDD.HHMM)
+const APP_VERSION = '20261204.1815'; // ← generado automáticamente por Claude al crear el archivo (YYYYMMDD.HHMM)
 const GAS_URL = 'https://script.google.com/macros/s/AKfycbwAhNnv4KL8J36WQ8wzqXWtXqFhTTJFuweFY2oMtdJVmNoZ_AI3DFGt5MQU8ioH7UYF/exec';
 const DEPOTS  = ['Pico','MDP','Bs As','Rosario'];
 const ROUTE_DEFS = [
@@ -3560,7 +3560,7 @@ function renderPrintersCard(){
     <div style="font-size:.78rem;color:var(--text3);margin-bottom:10px">Nombre exacto de la impresora en Windows, tal como figura en la PC de cada depósito (150 x 110 mm).</div>
     <datalist id="qz-printers"></datalist>
     <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px">
-      ${DEPOTS.map((d,i)=>`<div><label style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:.72rem;font-weight:700;color:var(--text2);margin-bottom:3px">${d} <span id="pst-${i}"></span></label>
+      ${DEPOTS.map((d,i)=>`<div><label style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:.72rem;font-weight:700;color:var(--text2);margin-bottom:3px">${d} <span id="pst-${i}"></span></label><div id="pcs-${i}" style="font-size:.7rem;color:var(--text3);margin:-1px 0 4px"></div>
         <div style="display:flex;gap:6px"><input type="text" id="pc-${i}" oninput="updatePrinterStatus()" list="qz-printers" value="${rEsc(_printers[d]||'')}" placeholder="Nombre de la impresora" style="flex:1;min-width:0;padding:8px 11px;border:1.5px solid var(--border);border-radius:8px;font-size:.85rem;font-family:inherit;outline:none"/>
         <button class="btn bg" onclick="testPrinter('${d}')" title="Imprime un rótulo de prueba desde ESTA PC con QZ">Probar</button></div>
         <div style="font-size:.68rem;font-weight:700;color:var(--text3);margin:6px 0 3px">Etiquetas 55 x 44</div>
@@ -3588,6 +3588,28 @@ function renderPrintersCard(){
     </div>`;
   try{ host._snap = JSON.stringify(collectPrinterForm()); }catch(e){}
   updatePrinterStatus();
+  refreshPqStatus();
+}
+// Qué PC está conectada atendiendo la cola de cada sucursal y qué atiende (rótulos / etiquetas / ambos)
+let _pqStatus = null, _pqStatusTimer = null;
+const PQ_MODO = { ambos:'Rótulos y etiquetas', rotulos:'Solo rótulos', etiquetas:'Solo etiquetas' };
+function agoTxt(ms){ const m = Math.round(ms/60000); return m<1 ? 'hace instantes' : m<60 ? 'hace '+m+' min' : m<2880 ? 'hace '+Math.round(m/60)+' h' : 'hace '+Math.round(m/1440)+' días'; }
+function renderPqStatus(){
+  DEPOTS.forEach((d,i)=>{
+    const el = document.getElementById('pcs-'+i); if(!el) return;
+    if(!_pqStatus){ el.textContent=''; return; }
+    const hb = (_pqStatus.depots||{})[d] || {}, now = _pqStatus.now || Date.now();
+    const online = Object.keys(hb).filter(m=>now-hb[m] < 45000);
+    if(online.length){ el.innerHTML = online.map(m=>`<span style="color:#166534;font-weight:800">🟢 PC conectada: ${PQ_MODO[m]}</span>`).join('<br>'); return; }
+    const last = Object.keys(hb).sort((a,b)=>hb[b]-hb[a])[0];
+    el.innerHTML = last ? `<span style="color:#991B1B;font-weight:800">⚪ Ninguna PC conectada</span> · última vez ${agoTxt(now-hb[last])} (${PQ_MODO[last]})` : '<span style="color:#991B1B;font-weight:800">⚪ Ninguna PC conectada</span> · todavía no se conectó ninguna';
+  });
+}
+async function refreshPqStatus(){
+  clearTimeout(_pqStatusTimer);
+  const host = document.getElementById('printers-card'); if(!host || !host.isConnected) return;
+  try{ const r = await gasPost('getPrintStatus'); if(r && r.ok && r.data){ _pqStatus = r.data; renderPqStatus(); } }catch(e){}
+  _pqStatusTimer = setTimeout(refreshPqStatus, 15000);
 }
 // Indica por sucursal si tiene impresora de rótulos y de etiquetas cargada (y si hay cambios sin guardar)
 function updatePrinterStatus(){
