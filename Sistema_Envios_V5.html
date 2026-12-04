@@ -767,7 +767,7 @@ tr.row-warn{background:rgba(138,106,10,.05)}
 // ═══════════════════════════════════════════
 // CONSTANTES
 // ═══════════════════════════════════════════
-const APP_VERSION = '20261204.1145'; // ← generado automáticamente por Claude al crear el archivo (YYYYMMDD.HHMM)
+const APP_VERSION = '20261204.1155'; // ← generado automáticamente por Claude al crear el archivo (YYYYMMDD.HHMM)
 const GAS_URL = 'https://script.google.com/macros/s/AKfycbwAhNnv4KL8J36WQ8wzqXWtXqFhTTJFuweFY2oMtdJVmNoZ_AI3DFGt5MQU8ioH7UYF/exec';
 const DEPOTS  = ['Pico','MDP','Bs As','Rosario'];
 const ROUTE_DEFS = [
@@ -3823,6 +3823,7 @@ async function renderEtqLinksCard(){
     ${Object.keys(names).map(k=>{ const url = base+'?etq='+k+'&k='+links[k]; return `<div style="margin-bottom:10px"><div style="font-size:.72rem;font-weight:700;color:var(--text2);margin-bottom:3px">${names[k]}</div>
       <div style="display:flex;gap:6px;flex-wrap:wrap"><input type="text" readonly value="${rEsc(url)}" onfocus="this.select()" style="flex:1;min-width:200px;padding:8px 11px;border:1.5px solid var(--border);border-radius:8px;font-size:.75rem;font-family:'JetBrains Mono',monospace;background:var(--surface2)"/>
       <button class="btn bs" onclick="copyEtqLink('${k}')">Copiar</button>
+      <button class="btn bs" onclick="showEtqQr('${k}')">📱 QR</button>
       <button class="btn bg" onclick="resetEtqLink('${k}')">Generar nuevo</button></div></div>`; }).join('')}`;
   host._links = links;
 }
@@ -3832,6 +3833,55 @@ function copyEtqLink(k){
   const done = ()=>toast('📋 Link copiado');
   if(navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(done, ()=>prompt('Copiá el link:', url));
   else prompt('Copiá el link:', url);
+}
+// QR del link de etiquetas (para escanear con la cámara del celular)
+function loadQrLib(){
+  return new Promise((res,rej)=>{
+    if(window.qrcode) return res();
+    const sc = document.createElement('script'); sc.src = 'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js';
+    sc.onload = res; sc.onerror = ()=>rej(new Error('No se pudo cargar el generador de QR (¿hay internet?)')); document.head.appendChild(sc);
+  });
+}
+async function showEtqQr(k){
+  const host = document.getElementById('etqlinks-card'); if(!host || !host._links) return;
+  const names = { pico:'Pico', mdp:'MDP', bsas:'Bs As', rosario:'Rosario' };
+  const url = location.origin + location.pathname + '?etq='+k+'&k='+host._links[k];
+  try{ await loadQrLib(); }catch(err){ toast('❌ '+err.message); return; }
+  const qr = window.qrcode(0,'M'); qr.addData(url); qr.make();
+  const svg = qr.createSvgTag({ cellSize:8, margin:4, scalable:true });
+  const old = document.getElementById('qr-ov'); if(old) old.remove();
+  const ov = document.createElement('div'); ov.id = 'qr-ov';
+  ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px';
+  ov.innerHTML = `<div style="background:#fff;border-radius:14px;padding:20px;max-width:340px;width:100%;text-align:center;box-shadow:0 10px 40px rgba(0,0,0,.35)">
+    <div style="font-weight:800;font-size:1.05rem;margin-bottom:2px">Etiquetas ${names[k]||k}</div>
+    <div style="font-size:.78rem;color:#666;margin-bottom:10px">Escaneá con la cámara del celular</div>
+    <div id="qr-box" style="width:260px;height:260px;margin:0 auto">${svg}</div>
+    <div style="display:flex;gap:8px;justify-content:center;margin-top:14px;flex-wrap:wrap">
+      <button class="btn bs" id="qr-print">🖨️ Imprimir</button>
+      <button class="btn bs" id="qr-png">⬇️ Descargar</button>
+      <button class="btn bg" id="qr-close">Cerrar</button></div></div>`;
+  document.body.appendChild(ov);
+  const box = ov.querySelector('#qr-box'); const sv = box.querySelector('svg'); if(sv){ sv.setAttribute('width','260'); sv.setAttribute('height','260'); }
+  ov.addEventListener('click', e=>{ if(e.target===ov) ov.remove(); });
+  ov.querySelector('#qr-close').onclick = ()=>ov.remove();
+  ov.querySelector('#qr-png').onclick = ()=>{
+    const img = new Image();
+    img.onload = ()=>{
+      const S = 900, cv = document.createElement('canvas'); cv.width = S; cv.height = S+140;
+      const c = cv.getContext('2d'); c.fillStyle='#fff'; c.fillRect(0,0,cv.width,cv.height);
+      c.imageSmoothingEnabled = false; c.drawImage(img,0,0,S,S);
+      c.fillStyle='#000'; c.textAlign='center'; c.font='bold 64px Arial'; c.fillText('Etiquetas '+(names[k]||k), S/2, S+90);
+      const a = document.createElement('a'); a.download = 'QR_etiquetas_'+k+'.png'; a.href = cv.toDataURL('image/png'); a.click();
+    };
+    img.src = 'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(sv.outerHTML.replace('<svg','<svg xmlns="http://www.w3.org/2000/svg"'));
+  };
+  ov.querySelector('#qr-print').onclick = ()=>{
+    const f = document.createElement('iframe'); f.style.cssText='position:fixed;right:0;bottom:0;width:0;height:0;border:0';
+    document.body.appendChild(f);
+    const d = f.contentWindow.document; d.open();
+    d.write('<html><head><title>QR</title><style>@page{margin:15mm}body{font-family:Arial;text-align:center}h1{font-size:28pt;margin:0 0 6mm}p{font-size:14pt;margin:0 0 8mm}svg{width:120mm;height:120mm}</style></head><body><h1>Etiquetas '+(names[k]||k)+'</h1><p>Escaneá con la cámara del celular</p>'+svg+'</body></html>');
+    d.close(); setTimeout(()=>{ try{ f.contentWindow.focus(); f.contentWindow.print(); }catch(e){} setTimeout(()=>f.remove(),60000); }, 250);
+  };
 }
 function resetEtqLink(k){
   dlConfirm('Generar link nuevo','El link anterior de esta sucursal <b>dejará de funcionar</b>. ¿Continuar?', async ()=>{
