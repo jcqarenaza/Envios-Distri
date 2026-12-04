@@ -3175,6 +3175,7 @@ function rotuloPayload(e, flags){
 }
 // Rotación del rótulo al imprimir: la PC42t imprime máx. 104 mm de ancho, así que el
 // rótulo de 150x110 sale girado (papel 110 de ancho x 150 de largo). 0 = sin girar.
+function printOff(k){ const v = parseFloat(_printers && _printers[k]); return isNaN(v) ? 0 : Math.max(-30, Math.min(30, v)); }
 function printRot(){ const r = parseInt(_printers && _printers._rot); return (r===0||r===90||r===270) ? r : 90; }
 function rotuloDoc(p, preview){
   const list = Array.isArray(p) ? p : [p];
@@ -3293,12 +3294,13 @@ async function rotuloPng(p){
   const ctx = cv.getContext('2d');
   ctx.fillStyle = '#fff'; ctx.fillRect(0,0,cw,ch);
   ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
-  if(rot===0){ ctx.drawImage(img,0,0,cw,ch); }
+  const ox = Math.round(printOff('_rox')*mm), oy = Math.round(printOff('_roy')*mm);
+  if(rot===0){ ctx.drawImage(img,ox,oy,cw,ch); }
   else {
     const S = 0.94, lw = 150*mm*S, lh = 110*mm*S;      // 141 x 103,4 mm: entra en los 104 mm imprimibles
     ctx.save();
-    if(rot===90){ ctx.translate((cw+lh)/2, (ch-lw)/2); ctx.rotate(Math.PI/2); }
-    else        { ctx.translate((cw-lh)/2, (ch+lw)/2); ctx.rotate(-Math.PI/2); }
+    if(rot===90){ ctx.translate((cw+lh)/2+ox, (ch-lw)/2+oy); ctx.rotate(Math.PI/2); }
+    else        { ctx.translate((cw-lh)/2+ox, (ch+lw)/2+oy); ctx.rotate(-Math.PI/2); }
     ctx.drawImage(img,0,0,lw,lh);
     ctx.restore();
   }
@@ -3466,6 +3468,9 @@ async function pollPrintQueue(){
 }
 
 // ── Configuración de impresoras (admin, en la vista Transportes) ─────────
+function applyOffsetsFromInputs(){
+  ['_etx','_ety','_rox','_roy'].forEach(k=>{ const el=document.getElementById('of'+k); if(el) _printers[k] = parseFloat(el.value)||0; });
+}
 function renderPrintersCard(){
   const host = document.getElementById('printers-card'); if(!host) return;
   host.innerHTML = `
@@ -3483,6 +3488,10 @@ function renderPrintersCard(){
     <div style="margin-top:12px"><label style="display:block;font-size:.72rem;font-weight:700;color:var(--text2);margin-bottom:3px">Giro del rótulo (PC42t: imprime 104 mm de ancho → va girado; papel en el driver: 110 x 150 mm)</label>
       <select id="pc-rot" style="padding:8px 11px;border:1.5px solid var(--border);border-radius:8px;font-size:.85rem;font-family:inherit">
         ${[[90,'Girado 90° (recomendado)'],[270,'Girado 270° (si sale al revés)'],[0,'Sin girar (papel 150 x 110)']].map(o=>`<option value="${o[0]}"${printRot()===o[0]?' selected':''}>${o[1]}</option>`).join('')}</select></div>
+    <div style="margin-top:12px"><label style="display:block;font-size:.72rem;font-weight:700;color:var(--text2);margin-bottom:3px">Ajuste fino de posición en mm (si sale corrido: + mueve a la derecha / abajo, − a la izquierda / arriba)</label>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;max-width:620px">
+        ${[['_etx','Etiquetas ← → (X)'],['_ety','Etiquetas ↑ ↓ (Y)'],['_rox','Rótulos ← → (X)'],['_roy','Rótulos ↑ ↓ (Y)']].map(o=>`<div><div style="font-size:.66rem;color:var(--text3);margin-bottom:2px">${o[1]}</div><input type="number" step="0.5" id="of${o[0]}" value="${printOff(o[0])}" style="width:100%;padding:7px 9px;border:1.5px solid var(--border);border-radius:8px;font-size:.85rem"/></div>`).join('')}
+      </div></div>
     <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
       <button class="btn bs" onclick="savePrinters()">💾 Guardar impresoras</button>
       <button class="btn bg" onclick="detectPrinters()">🔍 Detectar impresoras de esta PC</button>
@@ -3492,6 +3501,7 @@ async function savePrinters(){
   const obj = {};
   DEPOTS.forEach((d,i)=>{ obj[d] = (document.getElementById('pc-'+i).value||'').trim(); obj[d+'|et'] = (document.getElementById('pe-'+i).value||'').trim(); });
   obj._rot = parseInt(document.getElementById('pc-rot').value);
+  ['_etx','_ety','_rox','_roy'].forEach(k=>{ obj[k] = parseFloat(document.getElementById('of'+k).value)||0; });
   const r = await gasPost('setPrinters', { printers: obj });
   if(r && r.ok){ _printers = r.data || obj; localStorage.setItem('dl_printers', JSON.stringify(_printers)); toast('✅ Impresoras guardadas'); }
   else toast('❌ '+((r&&r.error)||'No se pudo guardar (¿republicaste el Apps Script?)'));
@@ -3509,6 +3519,7 @@ async function testPrinter(depot){
   const i = DEPOTS.indexOf(depot);
   const name = (document.getElementById('pc-'+i).value||'').trim();
   if(!name){ toast('Escribí primero el nombre de la impresora de '+depot); return; }
+  applyOffsetsFromInputs();
   const other = DEPOTS.find(d=>d!==depot);
   const p = { remito:'0000-00000000', origen:depot, destino:other, fecha:rotuloFecha(), pwf:true, compras:false, bateria:false, fragil:false, i:1, n:1 };
   try{
@@ -3561,7 +3572,7 @@ async function etqPng(p){
   const cv = document.createElement('canvas'); cv.width=cw; cv.height=ch;
   const ctx = cv.getContext('2d'); ctx.fillStyle='#fff'; ctx.fillRect(0,0,cw,ch);
   ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
-  ctx.drawImage(img,0,0,cw,ch);
+  ctx.drawImage(img, Math.round(printOff('_etx')*8), Math.round(printOff('_ety')*8), cw, ch);   // ajuste fino de posición (mm -> puntos)
   const id = ctx.getImageData(0,0,cw,ch), d = id.data;
   for(let i=0;i<d.length;i+=4){ const v=(d[i]*0.3+d[i+1]*0.59+d[i+2]*0.11)<ETQ_THR?0:255; d[i]=d[i+1]=d[i+2]=v; d[i+3]=255; }
   ctx.putImageData(id,0,0);
@@ -3644,6 +3655,7 @@ async function testEtq(depot){
   const i = DEPOTS.indexOf(depot);
   const name = (document.getElementById('pe-'+i).value||'').trim();
   if(!name){ toast('Escribí primero el nombre de la impresora de etiquetas de '+depot); return; }
+  applyOffsetsFromInputs();
   const saved = _printers[depot+'|et']; _printers[depot+'|et'] = name;
   try{ await etqPrint({ ini: ETQ_INI[depot]||'?', code:'PRUEBA123', cant:1 }, depot, 1); }
   finally{ _printers[depot+'|et'] = saved; }
