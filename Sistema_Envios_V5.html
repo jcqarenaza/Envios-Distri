@@ -3230,7 +3230,8 @@ async function qzConnect(){
   if(qz.websocket.isActive()) return;
   qz.security.setCertificatePromise((resolve)=>resolve());
   qz.security.setSignaturePromise(()=>(resolve)=>resolve());
-  await withTimeout(qz.websocket.connect({retries:1, delay:1}), 15000, 'QZ Tray no responde (¿está abierto?)');
+  toast('🔐 Si QZ Tray muestra un cartel, tildá "Remember this decision" y apretá Allow');
+  await withTimeout(qz.websocket.connect({retries:1, delay:1}), 60000, 'QZ Tray no responde (¿está abierto? ¿cartel sin aceptar?)');
 }
 // Rótulo -> PNG blanco/negro a 203 dpi (8 puntos/mm), ya girado según printRot()
 async function rotuloPng(p){
@@ -3323,7 +3324,8 @@ function openPrint(id){
   wrap.style.display = isAdmin ? '' : 'none';
   if(isAdmin){
     document.getElementById('pr-dest').innerHTML =
-      DEPOTS.map(d=>`<option value="${d}"${d===e.origen?' selected':''}>Impresora de ${d} (cola)</option>`).join('') +
+      DEPOTS.map(d=>`<option value="qz:${d}"${d===e.origen?' selected':''}>Directo desde esta PC → impresora de ${d}</option>`).join('') +
+      DEPOTS.map(d=>`<option value="${d}">Mandar a la cola de ${d} (la imprime la PC de ${d})</option>`).join('') +
       '<option value="__local">Esta PC (diálogo del navegador)</option>';
   } else {
     const pn = _printers[currentUser.depot];
@@ -3353,7 +3355,13 @@ async function confirmPrint(){
     if(currentUser.role==='admin'){
       const target = document.getElementById('pr-dest').value;
       if(target==='__local') browserPrint(p);
-      else {
+      else if(target.indexOf('qz:')===0){
+        const dep = target.slice(3);
+        const pn = _printers[dep];
+        if(!pn) throw new Error('No hay impresora cargada para '+dep+' (Transportes → Impresoras)');
+        await qzPrint(pn, p);
+        toast('🖨️ Enviado a '+pn);
+      } else {
         for(const one of p){
           const r = await gasPost('enqueuePrint', { depot:target, payload:one });
           if(!r || !r.ok) throw new Error((r&&r.error)||'No se pudo encolar');
@@ -3413,7 +3421,7 @@ function renderPrintersCard(){
     <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px">
       ${DEPOTS.map((d,i)=>`<div><label style="display:block;font-size:.72rem;font-weight:700;color:var(--text2);margin-bottom:3px">${d}</label>
         <div style="display:flex;gap:6px"><input type="text" id="pc-${i}" list="qz-printers" value="${rEsc(_printers[d]||'')}" placeholder="Nombre de la impresora" style="flex:1;min-width:0;padding:8px 11px;border:1.5px solid var(--border);border-radius:8px;font-size:.85rem;font-family:inherit;outline:none"/>
-        <button class="btn bg" onclick="testPrinter('${d}')" title="Manda un rótulo de prueba a la cola de ${d}">Probar</button></div></div>`).join('')}
+        <button class="btn bg" onclick="testPrinter('${d}')" title="Imprime un rótulo de prueba desde ESTA PC con QZ">Probar</button></div></div>`).join('')}
     </div>
     <div style="margin-top:12px"><label style="display:block;font-size:.72rem;font-weight:700;color:var(--text2);margin-bottom:3px">Giro del rótulo (PC42t: imprime 104 mm de ancho → va girado; papel en el driver: 110 x 150 mm)</label>
       <select id="pc-rot" style="padding:8px 11px;border:1.5px solid var(--border);border-radius:8px;font-size:.85rem;font-family:inherit">
@@ -3441,12 +3449,16 @@ async function detectPrinters(){
   }catch(err){ toast('❌ '+(err.message||'QZ Tray no disponible en esta PC')); }
 }
 async function testPrinter(depot){
-  const r0 = await gasPost('setPrinters', { printers: Object.assign({}, _printers, (()=>{ const o={}; DEPOTS.forEach((d,i)=>{ o[d]=(document.getElementById('pc-'+i).value||'').trim(); }); o._rot=parseInt(document.getElementById('pc-rot').value); return o; })()) });
-  if(r0 && r0.ok){ _printers = r0.data; localStorage.setItem('dl_printers', JSON.stringify(_printers)); }
+  const i = DEPOTS.indexOf(depot);
+  const name = (document.getElementById('pc-'+i).value||'').trim();
+  if(!name){ toast('Escribí primero el nombre de la impresora de '+depot); return; }
   const other = DEPOTS.find(d=>d!==depot);
   const p = { remito:'0000-00000000', origen:depot, destino:other, fecha:rotuloFecha(), pwf:true, compras:false, bateria:false, fragil:false, i:1, n:1 };
-  const r = await gasPost('enqueuePrint', { depot, payload:p });
-  toast(r && r.ok ? '📨 Prueba enviada a la cola de '+depot : '❌ '+((r&&r.error)||'Error'));
+  try{
+    toast('🖨️ Enviando prueba a '+name+'...');
+    await qzPrint(name, p);
+    toast('✅ Prueba enviada a '+name+' (revisá la impresora)');
+  }catch(err){ toast('❌ '+(err.message||err)); console.warn(err); }
 }
 
 // ── Escaneo de código de barras (lector tipo teclado: números + Enter) ───
@@ -3507,7 +3519,7 @@ async function testPrinter(depot){
       }
       reset(); return;
     }
-    if(ev.key.length!==1) return;
+    if(!ev.key || ev.key.length!==1) return;
     if(buf==='' || now-lastT>100){
       reset();
       startEl = document.activeElement;
