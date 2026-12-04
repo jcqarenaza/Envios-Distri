@@ -766,7 +766,7 @@ tr.row-warn{background:rgba(138,106,10,.05)}
 // ═══════════════════════════════════════════
 // CONSTANTES
 // ═══════════════════════════════════════════
-const APP_VERSION = '20261204.1245'; // ← generado automáticamente por Claude al crear el archivo (YYYYMMDD.HHMM)
+const APP_VERSION = '20261204.1630'; // ← generado automáticamente por Claude al crear el archivo (YYYYMMDD.HHMM)
 const GAS_URL = 'https://script.google.com/macros/s/AKfycbwAhNnv4KL8J36WQ8wzqXWtXqFhTTJFuweFY2oMtdJVmNoZ_AI3DFGt5MQU8ioH7UYF/exec';
 const DEPOTS  = ['Pico','MDP','Bs As','Rosario'];
 const ROUTE_DEFS = [
@@ -3392,9 +3392,10 @@ function openPrint(id){
   const wrap = document.getElementById('pr-dest-wrap');
   wrap.style.display = isAdmin ? '' : 'none';
   if(isAdmin){
+    const direct = qzSignActive();   // el directo solo se ofrece si esta PC tiene la firma de QZ (si no, pediría Allow)
     document.getElementById('pr-dest').innerHTML =
-      DEPOTS.map(d=>`<option value="qz:${d}"${d===e.origen?' selected':''}>Directo desde esta PC → impresora de ${d}</option>`).join('') +
-      DEPOTS.map(d=>`<option value="${d}">Mandar a la cola de ${d} (la imprime la PC de ${d})</option>`).join('') +
+      (direct ? DEPOTS.map(d=>`<option value="qz:${d}"${d===e.origen?' selected':''}>Directo desde esta PC → impresora de ${d}</option>`).join('') : '') +
+      DEPOTS.map(d=>`<option value="${d}"${(!direct && d===e.origen)?' selected':''}>Mandar a la cola de ${d} (la imprime la PC de ${d})</option>`).join('') +
       '<option value="__local">Esta PC (diálogo del navegador)</option>';
   } else {
     const pn = _printers[currentUser.depot];
@@ -3405,9 +3406,20 @@ function openPrint(id){
   prPreview();
 }
 function closePrint(){ document.getElementById('mo-print').classList.remove('open'); _prId=null; }
+async function enqueueRotulos(list, depot){
+  for(const one of (Array.isArray(list)?list:[list])){
+    const r = await gasPost('enqueuePrint', { depot:depot, payload:one });
+    if(!r || !r.ok) throw new Error((r&&r.error)||'No se pudo encolar');
+  }
+}
 async function printHere(p, depot){  // p: un rótulo o lista de rótulos
   const printer = _printers[depot];
   if(!printer){ toast('Sin impresora configurada para '+depot+' — uso el diálogo del navegador'); browserPrint(p); return; }
+  if(!qzSignActive()){   // esta PC no tiene la firma de QZ: va por la cola y la imprime la PC de la impresora
+    await enqueueRotulos(p, depot);
+    toast('📨 Enviado a la cola de '+depot+' — se imprime solo en la PC de la impresora');
+    return;
+  }
   try{
     await qzPrint(printer, p, depot);
     toast('🖨️ Rótulo enviado a '+printer);
@@ -3648,7 +3660,7 @@ async function etqEnqueue(p, depot, copies){
   toast('📨 '+copies+' etiqueta(s) enviada(s) a la impresora de '+depot);
 }
 async function etqPrint(p, depot, copies, via){
-  if(isMobileDevice() || via==='cola'){ await etqEnqueue(p, depot, copies); return; }
+  if(isMobileDevice() || via==='cola' || !qzSignActive()){ await etqEnqueue(p, depot, copies); return; }
   const name = _printers[depot+'|et'];
   if(!name){ toast('Sin impresora de etiquetas para '+depot+' — uso el diálogo del navegador'); etqBrowserPrint(p, copies); return; }
   try{
@@ -3683,7 +3695,7 @@ function openEtq(){
   const isAdmin = currentUser.role==='admin';
   document.getElementById('et-dep-wrap').style.display = isAdmin ? '' : 'none';
   if(isAdmin){ document.getElementById('et-dep').innerHTML = DEPOTS.map(d=>`<option value="${d}">${d} (${ETQ_INI[d]})</option>`).join(''); }
-  document.getElementById('et-via-wrap').style.display = isMobileDevice() ? 'none' : '';
+  document.getElementById('et-via-wrap').style.display = (isMobileDevice() || !qzSignActive()) ? 'none' : '';
   let via = ''; try{ via = localStorage.getItem('dl_etq_via_'+currentUser.role) || ''; }catch(e){}
   document.getElementById('et-via').value = via || (isAdmin ? 'cola' : 'qz');
   document.getElementById('et-code').value = ''; document.getElementById('et-cant').value = '1'; document.getElementById('et-copias').value = '1';
@@ -3708,7 +3720,7 @@ async function testEtq(depot){
   if(!name){ toast('Escribí primero el nombre de la impresora de etiquetas de '+depot); return; }
   applyOffsetsFromInputs();
   const saved = _printers[depot+'|et']; _printers[depot+'|et'] = name;
-  try{ await etqPrint({ ini: ETQ_INI[depot]||'?', code:'PRUEBA123', cant:1 }, depot, 1); }
+  try{ await etqPrintQz(name, { ini: ETQ_INI[depot]||'?', code:'PRUEBA123', cant:1 }, 1, depot); toast('🏷️ Etiqueta de prueba enviada a '+name); }catch(err){ toast('❌ '+((err&&err.message)||err)); }
   finally{ _printers[depot+'|et'] = saved; }
 }
 
