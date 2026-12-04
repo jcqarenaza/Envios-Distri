@@ -3317,12 +3317,15 @@ async function rotuloPng(p){
   const id = ctx.getImageData(0,0,cw,ch), d = id.data;  // blanco y negro puro (barras nítidas)
   for(let i=0;i<d.length;i+=4){ const v = (d[i]*0.3+d[i+1]*0.59+d[i+2]*0.11) < 225 ? 0 : 255; d[i]=d[i+1]=d[i+2]=v; d[i+3]=255; }
   ctx.putImageData(id,0,0);
-  return cv.toDataURL('image/png').split(',')[1];
+  // 1 mm menos por lado: si la imagen mide justo el papel, el driver manda una hoja en blanco entre rótulo y rótulo
+  const cv2 = document.createElement('canvas'); cv2.width = cw-8; cv2.height = ch-8;
+  cv2.getContext('2d').drawImage(cv,0,0);
+  return cv2.toDataURL('image/png').split(',')[1];
 }
 async function qzPrint(printerName, payload){
   const list = Array.isArray(payload) ? payload : [payload];
   await qzConnect();
-  const cfg = qz.configs.create(printerName, { size: printRot()===0 ? {width:150,height:110} : {width:110,height:150}, units:'mm', margins:0, colorType:'blackwhite', scaleContent:true, interpolation:'nearest-neighbor', copies:1 });
+  const cfg = qz.configs.create(printerName, { size: printRot()===0 ? {width:150,height:110} : {width:110,height:150}, units:'mm', margins:0, density:8, colorType:'blackwhite', scaleContent:false, interpolation:'nearest-neighbor', copies:1 });
   const data = [];
   for(const x of list) data.push({ type:'pixel', format:'image', flavor:'base64', data: await rotuloPng(x) });
   await qz.print(cfg, data);
