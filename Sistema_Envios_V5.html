@@ -3175,7 +3175,7 @@ function rotuloFecha(iso){
 function rotuloPayload(e, flags){
   const tipo = String(e.tipo||'');
   return {
-    remito: e.remito, origen: e.origen, destino: e.destino,
+    remito: e.remito, origen: e.origen, destino: e.destino, transporte: String(e.transporte||''),
     fecha: rotuloFecha(e.fechaCarga || e.fecha),
     pwf: /web/i.test(tipo), compras: /compras/i.test(tipo),
     bateria: !!(flags&&flags.bateria), fragil: !!(flags&&flags.fragil),
@@ -3217,7 +3217,7 @@ html,body{width:150mm;background:#fff;color:#000;font-family:Arial,Helvetica,san
 .r{page-break-after:always}.r:last-child{page-break-after:auto}
 .bul{position:relative}
 .nb{position:absolute;right:4mm;top:50%;transform:translateY(-50%);font-weight:700;font-size:20pt;border:.7mm solid #000;padding:.8mm 3mm;line-height:1.1}
-.r{width:150mm;height:110mm;border:.8mm solid #000;display:grid;grid-template-rows:20fr 29.5fr 16.5fr 20fr 24fr}
+.r{width:150mm;height:110mm;border:.8mm solid #000;display:grid;grid-template-rows:19fr 21fr 14fr 12fr 20fr 24fr}
 .row{border-top:.6mm solid #000;display:grid;grid-template-columns:27.3mm 1fr;min-height:0}
 .lab{display:flex;align-items:center;justify-content:center;font-weight:900;font-size:12pt;text-decoration:underline}
 .val{border-left:.6mm solid #000;display:flex;align-items:center;padding-left:4mm;font-weight:900}
@@ -3241,6 +3241,7 @@ html,body{width:150mm;background:#fff;color:#000;font-family:Arial,Helvetica,san
 <div class="h"><div><div class="t1">ENVÍO DE: ${rEsc(o.empresa)} (${rEsc(o.tag)})</div><div class="t2">${rEsc(o.dom)}</div><div class="t2">Teléfono Ventas: ${VENTAS_TEL}</div></div><img src="${logo}" alt=""/></div>
 <div class="row" style="grid-row:2"><div class="lab">Sres:</div><div class="val" style="font-size:18pt">${rEsc(d.sres)}</div></div>
 <div class="row" style="grid-row:3"><div class="lab">Domicilio:</div><div class="val" style="font-size:14pt">${rEsc(d.dom)}</div></div>
+<div class="row" style="grid-row:4"><div class="lab" style="font-size:10.5pt">Transporte:</div><div class="val" style="font-size:14pt">${rEsc(p.transporte||'—')}</div></div>
 <div class="bul"><div class="lab">Bultos</div>
   <div class="col">${cb(p.compras,'COMPRAS')}${cb(p.bateria,'BATERIA')}</div>
   <div class="col">${cb(p.pwf,'PWF')}${cb(p.fragil,'FRAGIL')}</div>${(p.n||1)>1?`<div class="nb">${p.i||1}/${p.n}</div>`:''}</div>
