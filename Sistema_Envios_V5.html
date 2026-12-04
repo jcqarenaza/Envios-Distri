@@ -781,7 +781,7 @@ tr.row-warn{background:rgba(138,106,10,.05)}
 // ═══════════════════════════════════════════
 // CONSTANTES
 // ═══════════════════════════════════════════
-const APP_VERSION = '20261204.1825'; // ← generado automáticamente por Claude al crear el archivo (YYYYMMDD.HHMM)
+const APP_VERSION = '20261204.1840'; // ← generado automáticamente por Claude al crear el archivo (YYYYMMDD.HHMM)
 const GAS_URL = 'https://script.google.com/macros/s/AKfycbwAhNnv4KL8J36WQ8wzqXWtXqFhTTJFuweFY2oMtdJVmNoZ_AI3DFGt5MQU8ioH7UYF/exec';
 const DEPOTS  = ['Pico','MDP','Bs As','Rosario'];
 const ROUTE_DEFS = [
@@ -3313,7 +3313,8 @@ async function qzConnect(){
     qz.security.setCertificatePromise((resolve)=>resolve());
     qz.security.setSignaturePromise(()=>(resolve)=>resolve());
   }
-  toast('🔐 Si QZ Tray muestra un cartel, tildá "Remember this decision" y apretá Allow');
+  toast(qzSignActive() ? '🔐 Si QZ Tray muestra un cartel, tildá "Remember this decision" y apretá Allow'
+    : '⚠ Esta PC no tiene la firma de QZ cargada en este navegador, por eso aparece el cartel (cargala en Transportes → Firma de QZ Tray)');
   await withTimeout(qz.websocket.connect({retries:1, delay:1}), 60000, 'QZ Tray no responde (¿está abierto? ¿cartel sin aceptar?)');
 }
 // Rótulo -> PNG blanco/negro a 203 dpi (8 puntos/mm), ya girado según printRot()
@@ -3514,6 +3515,7 @@ function startPrintQueue(){
   setTimeout(pollPrintQueue, 4000);
 }
 function stopPrintQueue(){ if(_pqTimer){ clearInterval(_pqTimer); _pqTimer=null; } }
+function pcName(){ try{ return (localStorage.getItem('dl_pc_name')||'').trim(); }catch(e){ return ''; } }
 async function pollPrintQueue(){
   if(_pqBusy || !currentUser || !currentUser.depot) return;
   const dep = currentUser.depot;
@@ -3523,7 +3525,7 @@ async function pollPrintQueue(){
   _pqBusy = true;
   try{
     try{ await qzConnect(); }catch(e){ return; }          // sin QZ no reclamamos trabajos
-    const r = await gasPost('claimPrintJobs', { depot: currentUser.depot, modo: modo });
+    const r = await gasPost('claimPrintJobs', { depot: currentUser.depot, modo: modo, pc: pcName() });
     if(!r || !r.ok || !r.data) return;
     for(const j of (r.data.jobs||[])){
       try{
@@ -3569,6 +3571,8 @@ function renderPrintersCard(){
         <button class="btn bg" onclick="testEtq('${d}')" title="Imprime una etiqueta de prueba desde ESTA PC con QZ">Probar</button></div>
         <div id="pce-${i}" style="font-size:.7rem;color:var(--text3);margin-top:3px"></div></div>`).join('')}
     </div>
+    <div style="margin-top:12px"><label style="display:block;font-size:.72rem;font-weight:700;color:var(--text2);margin-bottom:3px">Nombre de esta PC (se guarda solo en esta PC y se muestra arriba cuando esté conectada; ej.: Depósito 1, Oficina)</label>
+      <input type="text" id="pc-name" value="${rEsc(pcName())}" maxlength="40" placeholder="Nombre de esta PC" oninput="try{localStorage.setItem('dl_pc_name',this.value.trim())}catch(e){}" style="padding:8px 11px;border:1.5px solid var(--border);border-radius:8px;font-size:.85rem;font-family:inherit;width:260px;max-width:100%"/></div>
     <div style="margin-top:12px"><label style="display:block;font-size:.72rem;font-weight:700;color:var(--text2);margin-bottom:3px">Esta PC atiende la cola de impresión de su sucursal (se guarda solo en esta PC; si la rotuladora y la etiquetadora están en PCs distintas, elegí en cada una lo que tiene conectado)</label>
       <select id="pc-modo" onchange="try{localStorage.setItem('dl_pq_modo',this.value)}catch(e){}" style="padding:8px 11px;border:1.5px solid var(--border);border-radius:8px;font-size:.85rem;font-family:inherit">
         ${[['ambos','Rótulos y etiquetas'],['rotulos','Solo rótulos'],['etiquetas','Solo etiquetas']].map(o=>{let m='ambos';try{m=localStorage.getItem('dl_pq_modo')||'ambos'}catch(e){}return `<option value="${o[0]}"${m===o[0]?' selected':''}>${o[1]}</option>`}).join('')}</select></div>
@@ -3598,15 +3602,16 @@ const PQ_MODO = { ambos:'Rótulos y etiquetas', rotulos:'Solo rótulos', etiquet
 function agoTxt(ms){ const m = Math.round(ms/60000); return m<1 ? 'hace instantes' : m<60 ? 'hace '+m+' min' : m<2880 ? 'hace '+Math.round(m/60)+' h' : 'hace '+Math.round(m/1440)+' días'; }
 function renderPqStatus(){
   DEPOTS.forEach((d,i)=>{
-    const now = _pqStatus ? (_pqStatus.now || Date.now()) : Date.now(), hb = _pqStatus ? ((_pqStatus.depots||{})[d] || {}) : {};
+    const now = _pqStatus ? (_pqStatus.now || Date.now()) : Date.now(), list = _pqStatus ? ((_pqStatus.depots||{})[d] || []) : [];
     // Rótulos: los atienden las PC en modo "Solo rótulos" o "Rótulos y etiquetas"; etiquetas: "Solo etiquetas" o ambos
     [['pcr-'+i, ['rotulos','ambos']], ['pce-'+i, ['etiquetas','ambos']]].forEach(([id, modos])=>{
       const el = document.getElementById(id); if(!el) return;
       if(!_pqStatus){ el.textContent=''; return; }
-      const on = modos.filter(m=>hb[m] && now-hb[m] < 45000);
-      if(on.length){ el.innerHTML = `<span style="color:#166534;font-weight:800">🟢 Imprime una PC conectada</span> · ${on.map(m=>m==='ambos'?'atiende rótulos y etiquetas':'solo '+(m==='rotulos'?'rótulos':'etiquetas')).join(' / ')}`; return; }
-      const last = modos.filter(m=>hb[m]).sort((a,b)=>hb[b]-hb[a])[0];
-      el.innerHTML = `<span style="color:#991B1B;font-weight:800">⚪ Sin PC conectada</span>` + (last ? ` · última vez ${agoTxt(now-hb[last])}` : ' · todavía no se conectó ninguna');
+      const mine = list.filter(x=>modos.indexOf(x.m)>=0), on = mine.filter(x=>now-x.ts < 45000);
+      const nm = x=>(x.pc ? '«'+rEsc(x.pc)+'»' : 'una PC sin nombre')+' ('+(x.m==='ambos'?'rótulos y etiquetas':'solo '+(x.m==='rotulos'?'rótulos':'etiquetas'))+')';
+      if(on.length){ el.innerHTML = on.map(x=>`<span style="color:#166534;font-weight:800">🟢 Imprime ${nm(x)}</span>`).join('<br>'); return; }
+      const last = mine.sort((a,b)=>b.ts-a.ts)[0];
+      el.innerHTML = `<span style="color:#991B1B;font-weight:800">⚪ Sin PC conectada</span>` + (last ? ` · última vez ${agoTxt(now-last.ts)}: ${nm(last)}` : ' · todavía no se conectó ninguna');
     });
   });
 }
