@@ -3550,16 +3550,21 @@ function etqLayout(code){
   const data = code128Bits(code).length;
   // Solo medidas ENTERAS de puntos: a 203 dpi las fraccionarias (1,5 etc.) no se leen.
   let quiet = 10, dots = 2;
-  if((data+quiet*2)*2 > 424){ quiet = 8; dots = (data+quiet*2)*2 <= 424 ? 2 : 1; }
+  if((data+16)*3 <= 424){ quiet = 8; dots = 3; }                         // código corto: barras más gruesas (más fáciles de leer)
+  else if((data+quiet*2)*2 > 424){ quiet = 8; dots = (data+quiet*2)*2 <= 424 ? 2 : 1; }
   return { quiet, dots, modMm: dots*0.125, modules: data+quiet*2 };
 }
 function etqBarcode(code){ const L = etqLayout(code); return code128Svg(code, L.modMm, 13.5, L.quiet); }
 function etqBody(p){
   const n = p.code.length;
-  const fs = n>16 ? '7.5pt' : n>12 ? '9pt' : '10pt';
-  const ls = n>16 ? '0' : '.3mm';
+  const ls = n>12 ? 0 : 0.3;                           // mm entre letras
+  // achica la letra hasta que el texto entre SIEMPRE en una línea (ancho útil 50 mm)
+  const cx = document.createElement('canvas').getContext('2d');
+  let pt = 10;
+  for(; pt>5; pt-=0.5){ cx.font = 'bold '+(pt*96/72)+'px Arial, Helvetica, sans-serif'; if(cx.measureText(p.code).width + n*ls*3.7795 <= 50*3.7795) break; }
+  const fs = pt+'pt';
   return `<div class="e"><div class="top"><div class="ini">${rEsc(p.ini)}</div><img class="lg" src="${ETQ_J}" alt=""/></div>
-<div class="bc">${etqBarcode(p.code)}</div><div class="cd" style="font-size:${fs};letter-spacing:${ls}">${rEsc(p.code)}</div><div class="q">CANTIDAD: ${rEsc(p.cant)}</div></div>`;
+<div class="bc">${etqBarcode(p.code)}</div><div class="cd" style="font-size:${fs};letter-spacing:${ls}mm">${rEsc(p.code)}</div><div class="q">CANTIDAD: ${rEsc(p.cant)}</div></div>`;
 }
 function etqDoc(p, copies){
   const n = Math.max(1, copies||1);
@@ -3592,7 +3597,8 @@ function etqBrowserPrint(p, copies){
 }
 async function etqPrintQz(name, p, copies){
   await qzConnect();
-  const cfg = qz.configs.create(name, { size:{width:55,height:44}, units:'mm', margins:0, colorType:'blackwhite', scaleContent:true, interpolation:'nearest-neighbor', copies:copies });
+  // Tamaño REAL: 203 dpi y sin escalar, así no depende del tamaño de papel que tenga el driver
+  const cfg = qz.configs.create(name, { size:{width:55,height:44}, units:'mm', margins:0, density:203, scaleContent:false, colorType:'blackwhite', interpolation:'nearest-neighbor', copies:copies });
   await qz.print(cfg, [{ type:'pixel', format:'image', flavor:'base64', data: await etqPng(p) }]);
 }
 // ¿Celular o tablet? (ahí no hay QZ ni impresora: se manda a la cola del depósito)
