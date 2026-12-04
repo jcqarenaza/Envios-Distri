@@ -684,6 +684,20 @@ tr.row-warn{background:rgba(138,106,10,.05)}
   </div>
 </div>
 
+<!-- MODAL HOJA DE RUTA -->
+<div class="mo" id="mo-hr" style="z-index:500">
+  <div class="modal" style="width:760px;max-width:96vw;max-height:92vh;overflow:auto">
+    <div class="confirm-title">📋 Hoja de ruta del remito</div>
+    <div id="hr-info" style="font-size:.85rem;margin-bottom:10px"></div>
+    <div id="hr-body"></div>
+    <div class="mf" style="position:sticky;bottom:0;background:var(--surface)">
+      <button class="btn bg" id="hr-del" onclick="hrDelete()" style="display:none">🗑 Quitar</button>
+      <label class="btn bs" id="hr-up" style="cursor:pointer;display:none">📎 Subir hoja de ruta (PDF)<input type="file" id="hr-file" accept="application/pdf,.pdf" style="display:none" onchange="hrUpload(this)"></label>
+      <button class="btn bg" onclick="closeHR()">Cerrar</button>
+    </div>
+  </div>
+</div>
+
 <!-- MODAL IMPRIMIR RÓTULO -->
 <div class="mo" id="mo-print" style="z-index:500">
   <div class="modal" style="width:620px;max-width:96vw">
@@ -767,7 +781,7 @@ tr.row-warn{background:rgba(138,106,10,.05)}
 // ═══════════════════════════════════════════
 // CONSTANTES
 // ═══════════════════════════════════════════
-const APP_VERSION = '20261204.1640'; // ← generado automáticamente por Claude al crear el archivo (YYYYMMDD.HHMM)
+const APP_VERSION = '20261204.1725'; // ← generado automáticamente por Claude al crear el archivo (YYYYMMDD.HHMM)
 const GAS_URL = 'https://script.google.com/macros/s/AKfycbwAhNnv4KL8J36WQ8wzqXWtXqFhTTJFuweFY2oMtdJVmNoZ_AI3DFGt5MQU8ioH7UYF/exec';
 const DEPOTS  = ['Pico','MDP','Bs As','Rosario'];
 const ROUTE_DEFS = [
@@ -1361,6 +1375,7 @@ function startApp(){
   startAutoRefresh();
   setTimeout(checkNotifications, 2000);
   loadPrinters().then(startPrintQueue);
+  loadHojas();
   if(/[?&#]etiquetas/i.test(location.search+location.hash) && u.role!=='readonly') setTimeout(openEtq, 600);
   // Mostrar botón TV para admin y readonly
   const btnTV = document.getElementById('btn-tv');
@@ -1712,7 +1727,7 @@ function renderEnvios(){
   document.getElementById('th-acciones3').style.display=isAdmin?'':'none';
   const esSistema=(e)=>e.creadoPor==='sistema-remitos';
   const badgeSistema=`<span class="badge-sistema" title="Cargado automáticamente por el sistema de remitos">🤖 Auto</span>`;
-  const remitoCell=(e)=>isAdmin?`<td class="mono" style="color:var(--blue-md);font-weight:600;padding:4px 10px">${esSistema(e)?badgeSistema+' ':''}<input class="remito-edit" value="${e.remito}" data-orig="${e.remito}" onblur="editRemito('${e.id}',this)" onkeydown="if(event.key==='Enter')this.blur();if(event.key==='Escape'){this.value=this.dataset.orig;this.blur()}" title="Enter/Esc"/> <span class="remito-print" onclick="openPrint('${e.id}')" title="Imprimir rótulo"><span class="pi">🖨</span></span></td>`:`<td class="mono" style="color:var(--blue-md);font-weight:600">${esSistema(e)?badgeSistema+' ':''}${remLink(e)}</td>`;
+  const remitoCell=(e)=>isAdmin?`<td class="mono" style="color:var(--blue-md);font-weight:600;padding:4px 10px">${esSistema(e)?badgeSistema+' ':''}<input class="remito-edit" value="${e.remito}" data-orig="${e.remito}" onblur="editRemito('${e.id}',this)" onkeydown="if(event.key==='Enter')this.blur();if(event.key==='Escape'){this.value=this.dataset.orig;this.blur()}" title="Enter/Esc"/> <span class="remito-print" onclick="openPrint('${e.id}')" title="Imprimir rótulo"><span class="pi">🖨</span></span>${hrIcon(e)}</td>`:`<td class="mono" style="color:var(--blue-md);font-weight:600">${esSistema(e)?badgeSistema+' ':''}${remLink(e)}</td>`;
 
   // (edición via modal ✏️ — ver openEdicion())
 
@@ -2341,6 +2356,7 @@ function renderTransportesView(){
     </div>`;
   buildTraGrid();
   renderPrintersCard();
+  loadPrinters().then(renderPrintersCard);   // trae lo último guardado (otras PC pueden haber cambiado cosas)
   renderQzSignCard();
   renderEtqLinksCard();
 }
@@ -3121,8 +3137,8 @@ const BRANCHES = {
 const QZ_SRC = 'https://cdn.jsdelivr.net/npm/qz-tray@2.2.5/qz-tray.js';
 
 function remLink(e){
-  if(!currentUser || currentUser.role==='readonly') return rEsc(e.remito);
-  return `<span class="remito-print" onclick="openPrint('${e.id}')" title="Imprimir rótulo">${rEsc(e.remito)}<span class="pi">🖨</span></span>`;
+  if(!currentUser || currentUser.role==='readonly') return rEsc(e.remito)+(_hojas[e.id]?hrIcon(e):'');
+  return `<span class="remito-print" onclick="openPrint('${e.id}')" title="Imprimir rótulo">${rEsc(e.remito)}<span class="pi">🖨</span></span>${hrIcon(e)}`;
 }
 function rEsc(s){ return String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
 function normRem(s){ return String(s||'').replace(/[^0-9A-Za-z]/g,'').toUpperCase(); }
@@ -3566,8 +3582,9 @@ function renderPrintersCard(){
       <button class="btn bs" onclick="savePrinters()">💾 Guardar impresoras</button>
       <button class="btn bg" onclick="detectPrinters()">🔍 Detectar impresoras de esta PC</button>
     </div>`;
+  try{ host._snap = JSON.stringify(collectPrinterForm()); }catch(e){}
 }
-async function savePrinters(){
+function collectPrinterForm(){
   const obj = {};
   DEPOTS.forEach((d,i)=>{ obj[d] = (document.getElementById('pc-'+i).value||'').trim(); obj[d+'|et'] = (document.getElementById('pe-'+i).value||'').trim(); });
   obj._rot = parseInt(document.getElementById('pc-rot').value);
@@ -3576,8 +3593,21 @@ async function savePrinters(){
     ['_etx','_ety','_rox','_roy'].forEach(k=>{ const v = parseFloat(document.getElementById('ofd-'+i+k).value); obj[k+'@'+d] = isNaN(v) ? '' : v; });
     obj['_rot@'+d] = document.getElementById('rotd-'+i).value;
   });
+  return obj;
+}
+async function savePrinters(){
+  const host = document.getElementById('printers-card');
+  const cur = collectPrinterForm();
+  let snap = {}; try{ snap = JSON.parse((host && host._snap) || '{}'); }catch(e){}
+  // Se parte de lo que hay AHORA en el servidor y solo se pisa lo que se tocó en este formulario,
+  // así no se borra lo que otra PC guardó mientras esta pantalla estaba abierta.
+  let fresh = {};
+  try{ const g = await gasPost('getPrinters'); if(g && g.ok && g.data) fresh = g.data; else throw new Error('sin datos'); }
+  catch(e){ toast('❌ No se pudo leer lo guardado; no se guardó nada para no pisar datos de otras sucursales'); return; }
+  const obj = Object.assign({}, fresh);
+  Object.keys(cur).forEach(k=>{ if(!(k in snap) || JSON.stringify(cur[k]) !== JSON.stringify(snap[k])) obj[k] = cur[k]; });
   const r = await gasPost('setPrinters', { printers: obj });
-  if(r && r.ok){ _printers = r.data || obj; localStorage.setItem('dl_printers', JSON.stringify(_printers)); toast('✅ Impresoras guardadas'); }
+  if(r && r.ok){ _printers = r.data || obj; localStorage.setItem('dl_printers', JSON.stringify(_printers)); toast('✅ Impresoras guardadas'); renderPrintersCard(); }
   else toast('❌ '+((r&&r.error)||'No se pudo guardar (¿republicaste el Apps Script?)'));
 }
 async function detectPrinters(){
@@ -3944,6 +3974,145 @@ function resetEtqLink(k){
     const r = await gasPost('resetEtqToken', { key:k });
     toast(r && r.ok ? '✅ Link nuevo generado' : '❌ '+((r&&r.error)||'Error'));
     renderEtqLinksCard();
+  });
+}
+
+
+// ── Hoja de ruta (Central de Pedidos) por remito ─────────────────────────
+let _hojas = {};
+async function loadHojas(){
+  try{ const r = await gasPost('getHojasRuta'); if(r && r.ok && r.data) _hojas = r.data; }catch(e){ console.warn('[hojas de ruta]', e); }
+}
+function hrIcon(e){
+  const has = !!_hojas[e.id];
+  return `<span class="pi" onclick="event.stopPropagation();openHR('${e.id}')" title="${has?'Ver la hoja de ruta de este remito':'Subir la hoja de ruta de este remito'}" style="cursor:pointer;margin-left:5px;opacity:${has?1:.35}">📋</span>`;
+}
+// Recibe items [{s,x,y}] (y hacia abajo) de la página y devuelve la hoja de ruta
+function parseHojaRuta(items){
+  const norm = t=>String(t||'').replace(/\s+/g,' ').trim();
+  items = items.filter(i=>norm(i.s)!=='').map(i=>({s:norm(i.s),x:i.x,y:i.y}));
+  const find = (re)=>items.find(i=>re.test(i.s));
+  const hO = find(/^Orden$/), hR = items.find(i=>/^Remito/.test(i.s) && hO && Math.abs(i.y-hO.y)<4),
+        hD = items.find(i=>/^Destinatario/.test(i.s) && hO && Math.abs(i.y-hO.y)<4),
+        hM = items.find(i=>/^Domicilio/.test(i.s) && hO && Math.abs(i.y-hO.y)<4),
+        hC = items.find(i=>/^Cant/.test(i.s) && hO && Math.abs(i.y-hO.y)<4),
+        hF = items.find(i=>/^Recibi/.test(i.s) && hO && Math.abs(i.y-hO.y)<4);
+  if(!hO||!hR||!hD||!hM||!hC) throw new Error('No parece una hoja de ruta de Central de Pedidos (no encuentro las columnas)');
+  const edges = [hO.x-6, hR.x-4, hD.x-4, hM.x-4, hC.x-10, hF ? hF.x-4 : 1e9];
+  const col = x=>{ for(let c=edges.length-1;c>=0;c--) if(x>=edges[c]) return c; return -1; };
+  // encabezado
+  const lines = [];
+  items.filter(i=>i.y < hO.y-4).sort((a,b)=>a.y-b.y||a.x-b.x).forEach(i=>{
+    const l = lines.find(l=>Math.abs(l.y-i.y)<3); if(l) l.it.push(i); else lines.push({y:i.y,it:[i]});
+  });
+  const meta = {};
+  lines.forEach(l=>{
+    l.it.sort((a,b)=>a.x-b.x);
+    const left = l.it.filter(i=>i.x<hD.x+60 && i.x<250).map(i=>i.s).join(' '), right = l.it.filter(i=>i.x>=250).map(i=>i.s).join(' ');
+    if(/^Hoja de ruta N/i.test(left)) meta.hr = right;
+    else if(/^Despacho/i.test(left)) meta.despacho = right.replace(/^#/,'');
+    else if(/^Fecha/i.test(left)) meta.salida = right.replace(/\s+-\s+/,' ');
+    else if(/^Lugar de origen/i.test(left)) meta.origen = right;
+    else if(/^Transporte/i.test(left)) meta.transporte = right;
+    else if(/^Empresa/i.test(left)) meta.empresa = right;
+  });
+  // filas
+  const tot = items.find(i=>/^Total$/i.test(i.s) && i.y>hO.y);
+  const body = items.filter(i=>i.y > hO.y+14 && (!tot || i.y < tot.y-3));
+  const starts = body.filter(i=>col(i.x)===0 && /^\d+$/.test(i.s)).sort((a,b)=>a.y-b.y);
+  const rows = starts.map((st,k)=>{
+    const y0 = st.y-3, y1 = k+1<starts.length ? starts[k+1].y-3 : 1e9;
+    const part = c=>body.filter(i=>i.y>=y0 && i.y<y1 && col(i.x)===c).sort((a,b)=>a.y-b.y||a.x-b.x).map(i=>i.s).join(' ');
+    const rem = []; part(1).replace(/(\d+)\s*-\s*(\d+)/g,(m,a,b)=>{ rem.push(a+'-'+b); return m; });
+    let dest = part(2).replace(/(\d{2})-\s*(\d{8})\s*-\s*(\d)/,'$1-$2-$3'), cuit = '';
+    dest = dest.replace(/\s*-\s*(\d{2}-\d{8}-\d)\s*$/, (m,c)=>{ cuit=c; return ''; });
+    const b = parseInt((part(4).match(/\d+/)||[0])[0]) || 0;
+    return { o:parseInt(st.s), cli:dest, cuit, rem, dom:part(3), b };
+  });
+  if(!rows.length) throw new Error('La hoja de ruta no tiene entregas');
+  let total = rows.reduce((a,r)=>a+r.b,0);
+  if(tot){ const l = items.filter(i=>Math.abs(i.y-tot.y)<4).sort((a,b)=>a.x-b.x).map(i=>i.s).join(' '); const m = l.match(/Total bultos:?\s*(\d+)/i); if(m) total = parseInt(m[1]); }
+  return { hr:meta.hr||'', despacho:meta.despacho||'', salida:meta.salida||'', origen:meta.origen||'', transporte:meta.transporte||'', empresa:meta.empresa||'', total, rows };
+}
+
+function loadPdfJs(){
+  return new Promise((res,rej)=>{
+    if(window.pdfjsLib) return res();
+    const sc = document.createElement('script'); sc.src = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js';
+    sc.onload = ()=>{ window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js'; res(); };
+    sc.onerror = ()=>rej(new Error('No se pudo cargar el lector de PDF (¿hay internet?)')); document.head.appendChild(sc);
+  });
+}
+async function pdfItems(file){
+  await loadPdfJs();
+  const doc = await window.pdfjsLib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+  const items = [];
+  for(let p=1;p<=doc.numPages;p++){
+    const pg = await doc.getPage(p), vp = pg.getViewport({scale:1}), tc = await pg.getTextContent();
+    tc.items.forEach(i=>{
+      if(p>1 && /^(Orden|Remito N|Destinatario|Domicilio de|Cant\.|bultos|Recib|\(firma)/.test(String(i.str).trim())) return;   // encabezado repetido
+      items.push({ s:i.str, x:i.transform[4], y:vp.height - i.transform[5] + (p-1)*10000 });
+    });
+  }
+  return items;
+}
+let _hrId = null;
+async function openHR(id){
+  if(!currentUser) return;
+  const e = envios.find(x=>x.id===id); if(!e) return;
+  _hrId = id;
+  const canEdit = currentUser.role!=='readonly';
+  document.getElementById('hr-info').innerHTML = `<b class="mono">${rEsc(e.remito)}</b> · ${rEsc(e.origen)} → ${rEsc(e.destino)} · ${rEsc(e.transporte||'—')}`;
+  document.getElementById('hr-up').style.display = canEdit ? '' : 'none';
+  document.getElementById('hr-del').style.display = 'none';
+  document.getElementById('hr-body').innerHTML = '<div style="color:var(--text3);font-size:.85rem">Cargando...</div>';
+  document.getElementById('mo-hr').classList.add('open');
+  await loadHojas();
+  if(_hrId===id) renderHR();
+}
+function closeHR(){ document.getElementById('mo-hr').classList.remove('open'); _hrId = null; }
+function renderHR(){
+  const e = envios.find(x=>x.id===_hrId); if(!e) return;
+  const h = _hojas[_hrId], body = document.getElementById('hr-body');
+  const canEdit = currentUser.role!=='readonly';
+  document.getElementById('hr-del').style.display = (h && canEdit) ? '' : 'none';
+  if(!h || !h.d){ body.innerHTML = '<div style="padding:18px;text-align:center;color:var(--text3);font-size:.88rem">Este remito todavía no tiene hoja de ruta cargada.'+(canEdit?'<br>Subí el PDF de Central de Pedidos con el botón de abajo.':'')+'</div>'; return; }
+  const d = h.d, rows = d.r || [];
+  const chip = (k,v)=> v ? `<span style="display:inline-block;background:#EEF3FF;border-radius:8px;padding:3px 9px;font-size:.76rem;margin:0 6px 6px 0"><span style="color:var(--text3)">${k}</span> <b>${rEsc(v)}</b></span>` : '';
+  const pal = /pallet|caj[oó]n/i.test(String(e.modalidad||'')), nEnv = normCant(e.cantidad);
+  let cmp = '';
+  if(!pal && nEnv){ cmp = (nEnv===d.n) ? `<div style="font-size:.8rem;color:#15803d;font-weight:700;margin:4px 0 8px">✓ Los bultos de la hoja (${d.n}) coinciden con los del envío (${nEnv})</div>`
+    : `<div style="font-size:.8rem;color:#b45309;font-weight:700;margin:4px 0 8px">⚠ La hoja suma ${d.n} bultos y el envío dice ${nEnv}</div>`; }
+  body.innerHTML = `<div>${chip('Hoja N°',d.hr)}${chip('Despacho #',d.d)}${chip('Salida',d.s)}${chip('Origen',d.o)}${chip('Transporte',d.t)}</div>${cmp}
+    <div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:.85rem">
+      <thead><tr style="text-align:left;color:var(--text3);font-size:.7rem;text-transform:uppercase;letter-spacing:.4px"><th style="padding:6px 8px">#</th><th style="padding:6px 8px">Cliente</th><th style="padding:6px 8px">Remito(s)</th><th style="padding:6px 8px;text-align:center">Bultos</th></tr></thead>
+      <tbody>${rows.map(r=>`<tr style="border-top:1px solid var(--border)"><td style="padding:7px 8px;color:var(--text3)">${rEsc(r[0])}</td><td style="padding:7px 8px;font-weight:700">${rEsc(r[1])}</td><td style="padding:7px 8px" class="mono">${String(r[2]||'').split(',').map(x=>rEsc(x.replace('-',' - '))).join('<br>')}</td><td style="padding:7px 8px;text-align:center;font-weight:800">${rEsc(r[3])}</td></tr>`).join('')}</tbody>
+      <tfoot><tr style="border-top:2px solid var(--border)"><td colspan="3" style="padding:8px;text-align:right;font-weight:700">Total bultos</td><td style="padding:8px;text-align:center;font-weight:800">${rEsc(d.n)}</td></tr></tfoot></table></div>
+    <div style="font-size:.72rem;color:var(--text3);margin-top:8px">Cargada por ${rEsc(h.por||'—')}${h.en?' · '+rEsc(String(h.en).replace('T',' ').slice(0,16)):''}</div>`;
+}
+async function hrUpload(inp){
+  const file = inp.files && inp.files[0]; inp.value = '';
+  if(!file || !_hrId) return;
+  const id = _hrId;
+  document.getElementById('hr-body').innerHTML = '<div style="padding:18px;text-align:center;color:var(--text3)">Leyendo la hoja de ruta...</div>';
+  try{
+    const p = parseHojaRuta(await pdfItems(file));
+    const data = { hr:p.hr, d:p.despacho, s:p.salida, o:p.origen, t:p.transporte, n:p.total,
+      r: p.rows.map(r=>[r.o, r.cli, r.rem.join(','), r.b]) };
+    if(encodeURIComponent(JSON.stringify(data)).length > 7000) throw new Error('La hoja de ruta tiene demasiadas entregas ('+p.rows.length+') para guardarla');
+    const r = await gasPost('setHojaRuta', { id:id, data:data });
+    if(!r || !r.ok) throw new Error((r&&r.error)||'No se pudo guardar (¿republicaste el Apps Script?)');
+    _hojas[id] = { d:data, por:currentUser.id, en:new Date().toISOString() };
+    toast('✅ Hoja de ruta cargada: '+p.rows.length+' entregas, '+p.total+' bultos');
+  }catch(err){ toast('❌ '+(err.message||err)); }
+  if(_hrId===id) renderHR();
+}
+function hrDelete(){
+  const id = _hrId; if(!id) return;
+  dlConfirm('Quitar hoja de ruta','Se borra la hoja de ruta cargada de este remito. ¿Continuar?', async ()=>{
+    const r = await gasPost('delHojaRuta', { id:id });
+    if(r && r.ok){ delete _hojas[id]; toast('🗑 Hoja de ruta quitada'); if(_hrId===id) renderHR(); }
+    else toast('❌ '+((r&&r.error)||'Error'));
   });
 }
 
