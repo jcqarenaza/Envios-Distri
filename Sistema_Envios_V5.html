@@ -3696,23 +3696,40 @@ const ETQ_CSS = `*{box-sizing:border-box;margin:0;padding:0}
 .e .bc{margin-top:.5mm;line-height:0}
 .e .cd{font-weight:700;margin-top:.8mm;white-space:nowrap}
 .e .q{margin-top:auto;margin-bottom:2.2mm;font-weight:900;font-size:13pt}`;
-// Ancho útil: 52 mm = 416 puntos (8 puntos/mm). 2 puntos por módulo = lectura segura; si el código es largo se afina.
+// Ancho: toda la etiqueta menos 1 mm de margen a cada lado (53 mm = 424 puntos de barras + 8 puntos de margen por lado).
+// Cada carácter del Code 128 mide 11 módulos; N = puntos por carácter. Solo se usan los N que se probaron legibles
+// (a 203 dpi, con otros valores el redondeo de las barras deja anchos desparejos y no se lee):
+//   33 = 3 puntos por módulo, 22 = 2 puntos, 20 / 19 / 17 / 16 = códigos largos (1,45 a 1,8 puntos por módulo), 11 = 1 punto.
+const ETQ_NS = [33, 22, 20, 19, 17, 16, 11];
 function etqLayout(code){
-  const data = code128Bits(code).length;
-  // Solo medidas ENTERAS de puntos: a 203 dpi las fraccionarias (1,5 etc.) no se leen.
-  let quiet = 10, dots = 2;
-  if((data+16)*3 <= 424){ quiet = 8; dots = 3; }                         // código corto: barras más gruesas (más fáciles de leer)
-  else if((data+quiet*2)*2 > 424){ quiet = 8; dots = (data+quiet*2)*2 <= 424 ? 2 : 1; }
-  return { quiet, dots, modMm: dots*0.125, modules: data+quiet*2 };
+  const bits = code128Bits(code), nCh = Math.floor((bits.length-4)/11);   // caracteres de 11 módulos (el stop va aparte)
+  const total = N => nCh*N + Math.round(13*N/11);
+  let N = 11;
+  for(const n of ETQ_NS){ if(total(n) <= 424){ N = n; break; } }
+  return { N, quiet:8, dots:N/11, modMm:N/11*0.125, nCh, w:total(N) };
 }
-function etqBarcode(code){ const L = etqLayout(code); return code128Svg(code, L.modMm, 13.5, L.quiet); }
+// Barras con posiciones en puntos ENTEROS, calculadas por carácter (así cada carácter mide siempre lo mismo)
+function etqBarcode(code){
+  const L = etqLayout(code), bits = code128Bits(code), N = L.N;
+  const pos = i=>{ const k = Math.min(Math.floor(i/11), L.nCh), j = i-k*11; return k*N + Math.round(j*N/11); };
+  let d = '', i = 0;
+  while(i<bits.length){
+    if(bits[i]==='1'){
+      let j=i; while(j<bits.length && bits[j]==='1') j++;
+      const x0 = pos(i), x1 = Math.max(x0+1, pos(j));
+      d += `M${x0+L.quiet} 0h${x1-x0}v1h-${x1-x0}z`; i = j;
+    } else i++;
+  }
+  const w = L.w + L.quiet*2;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} 1" preserveAspectRatio="none" width="${(w/8).toFixed(3)}mm" height="13.5mm" shape-rendering="crispEdges"><path d="${d}" fill="#000"/></svg>`;
+}
 function etqBody(p){
   const n = p.code.length;
   const ls = n>12 ? 0 : 0.3;                           // mm entre letras
   // achica la letra hasta que el texto entre SIEMPRE en una línea (ancho útil 50 mm)
   const cx = document.createElement('canvas').getContext('2d');
   let pt = 10;
-  for(; pt>5; pt-=0.5){ cx.font = 'bold '+(pt*96/72)+'px Arial, Helvetica, sans-serif'; if(cx.measureText(p.code).width + n*ls*3.7795 <= 50*3.7795) break; }
+  for(; pt>5; pt-=0.5){ cx.font = 'bold '+(pt*96/72)+'px Arial, Helvetica, sans-serif'; if(cx.measureText(p.code).width + n*ls*3.7795 <= 53*3.7795) break; }
   const fs = pt+'pt';
   return `<div class="e"><div class="top"><div class="ini">${rEsc(p.ini)}</div><img class="lg" src="${ETQ_J}" alt=""/></div>
 <div class="bc">${etqBarcode(p.code)}</div><div class="cd" style="font-size:${fs};letter-spacing:${ls}mm">${rEsc(p.code)}</div><div class="q">CANTIDAD: ${rEsc(p.cant)}</div></div>`;
@@ -3795,7 +3812,7 @@ function etqPreview(){
   if(!v.p.code){ document.getElementById('et-frame').srcdoc = ''; warn.textContent=''; return; }
   document.getElementById('et-frame').srcdoc = etqDoc(v.p, 1);
   const L = etqLayout(v.p.code);
-  warn.textContent = L.dots < 2 ? '⚠ Código largo: las barras salen muy finas (1 punto) y pueden no leerse. Probá con el lector; si no lee, usá un código más corto (hasta ~14 caracteres con letras, o 20 si son solo números).' : '';
+  warn.textContent = L.N < 16 ? '⚠ Código muy largo: las barras salen muy finas (1 punto) y pueden no leerse. Probá con el lector; si no lee, usá un código más corto (hasta ~22 caracteres con letras).' : '';
 }
 function openEtq(){
   if(!currentUser || currentUser.role==='readonly'){ toast('Sin permiso para imprimir'); return; }
@@ -3967,7 +3984,7 @@ const ETQ_PUB_NAMES = { pico:'Pico', mdp:'MDP', bsas:'Bs As', rosario:'Rosario' 
       const v = vals();
       if(!v.code){ $('ep-frame').srcdoc=''; $('ep-warn').textContent=''; return; }
       $('ep-frame').srcdoc = etqDoc({ ini:ETQ_INI[depot]||'?', code:v.code, cant:v.cant }, 1);
-      $('ep-warn').textContent = etqLayout(v.code).dots<2 ? '⚠ Código largo: las barras salen muy finas y pueden no leerse.' : '';
+      $('ep-warn').textContent = etqLayout(v.code).N<16 ? '⚠ Código largo: las barras salen muy finas y pueden no leerse.' : '';
     };
     ['ep-code','ep-cant'].forEach(id=>$(id).addEventListener('input', ()=>{ if(id==='ep-code') $(id).value=etqClean($(id).value); prev(); }));
     $('ep-ok').addEventListener('click', async ()=>{
