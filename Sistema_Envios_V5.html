@@ -781,7 +781,7 @@ tr.row-warn{background:rgba(138,106,10,.05)}
 // ═══════════════════════════════════════════
 // CONSTANTES
 // ═══════════════════════════════════════════
-const APP_VERSION = '20261204.1745'; // ← generado automáticamente por Claude al crear el archivo (YYYYMMDD.HHMM)
+const APP_VERSION = '20261204.1750'; // ← generado automáticamente por Claude al crear el archivo (YYYYMMDD.HHMM)
 const GAS_URL = 'https://script.google.com/macros/s/AKfycbwAhNnv4KL8J36WQ8wzqXWtXqFhTTJFuweFY2oMtdJVmNoZ_AI3DFGt5MQU8ioH7UYF/exec';
 const DEPOTS  = ['Pico','MDP','Bs As','Rosario'];
 const ROUTE_DEFS = [
@@ -3560,11 +3560,11 @@ function renderPrintersCard(){
     <div style="font-size:.78rem;color:var(--text3);margin-bottom:10px">Nombre exacto de la impresora en Windows, tal como figura en la PC de cada depósito (150 x 110 mm).</div>
     <datalist id="qz-printers"></datalist>
     <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px">
-      ${DEPOTS.map((d,i)=>`<div><label style="display:block;font-size:.72rem;font-weight:700;color:var(--text2);margin-bottom:3px">${d}</label>
-        <div style="display:flex;gap:6px"><input type="text" id="pc-${i}" list="qz-printers" value="${rEsc(_printers[d]||'')}" placeholder="Nombre de la impresora" style="flex:1;min-width:0;padding:8px 11px;border:1.5px solid var(--border);border-radius:8px;font-size:.85rem;font-family:inherit;outline:none"/>
+      ${DEPOTS.map((d,i)=>`<div><label style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:.72rem;font-weight:700;color:var(--text2);margin-bottom:3px">${d} <span id="pst-${i}"></span></label>
+        <div style="display:flex;gap:6px"><input type="text" id="pc-${i}" oninput="updatePrinterStatus()" list="qz-printers" value="${rEsc(_printers[d]||'')}" placeholder="Nombre de la impresora" style="flex:1;min-width:0;padding:8px 11px;border:1.5px solid var(--border);border-radius:8px;font-size:.85rem;font-family:inherit;outline:none"/>
         <button class="btn bg" onclick="testPrinter('${d}')" title="Imprime un rótulo de prueba desde ESTA PC con QZ">Probar</button></div>
         <div style="font-size:.68rem;font-weight:700;color:var(--text3);margin:6px 0 3px">Etiquetas 55 x 44</div>
-        <div style="display:flex;gap:6px"><input type="text" id="pe-${i}" list="qz-printers" value="${rEsc(_printers[d+'|et']||'')}" placeholder="Impresora de etiquetas" style="flex:1;min-width:0;padding:8px 11px;border:1.5px solid var(--border);border-radius:8px;font-size:.85rem;font-family:inherit;outline:none"/>
+        <div style="display:flex;gap:6px"><input type="text" id="pe-${i}" oninput="updatePrinterStatus()" list="qz-printers" value="${rEsc(_printers[d+'|et']||'')}" placeholder="Impresora de etiquetas" style="flex:1;min-width:0;padding:8px 11px;border:1.5px solid var(--border);border-radius:8px;font-size:.85rem;font-family:inherit;outline:none"/>
         <button class="btn bg" onclick="testEtq('${d}')" title="Imprime una etiqueta de prueba desde ESTA PC con QZ">Probar</button></div></div>`).join('')}
     </div>
     <div style="margin-top:12px"><label style="display:block;font-size:.72rem;font-weight:700;color:var(--text2);margin-bottom:3px">Esta PC atiende la cola de impresión de su sucursal (se guarda solo en esta PC; si la rotuladora y la etiquetadora están en PCs distintas, elegí en cada una lo que tiene conectado)</label>
@@ -3587,6 +3587,17 @@ function renderPrintersCard(){
       <button class="btn bg" onclick="detectPrinters()">🔍 Detectar impresoras de esta PC</button>
     </div>`;
   try{ host._snap = JSON.stringify(collectPrinterForm()); }catch(e){}
+  updatePrinterStatus();
+}
+// Indica por sucursal si tiene impresora de rótulos y de etiquetas cargada (y si hay cambios sin guardar)
+function updatePrinterStatus(){
+  DEPOTS.forEach((d,i)=>{
+    const el = document.getElementById('pst-'+i); if(!el) return;
+    const r = (document.getElementById('pc-'+i).value||'').trim(), e = (document.getElementById('pe-'+i).value||'').trim();
+    const dirty = r !== String(_printers[d]||'') || e !== String(_printers[d+'|et']||'');
+    const b = (ok,txt)=>`<span style="display:inline-block;border-radius:999px;padding:2px 8px;font-size:.66rem;font-weight:800;background:${ok?'#DCFCE7':'#FEE2E2'};color:${ok?'#166534':'#991B1B'}">${ok?'✔':'✖'} ${txt}</span>`;
+    el.innerHTML = b(!!r,'Rótulos') + b(!!e,'Etiquetas') + (dirty ? '<span style="font-size:.66rem;font-weight:800;color:#b45309">● sin guardar</span>' : '');
+  });
 }
 function collectPrinterForm(){
   const obj = {};
