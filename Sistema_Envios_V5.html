@@ -3190,7 +3190,7 @@ html,body{width:150mm;background:#fff;color:#000;font-family:Arial,Helvetica,san
 .ft .b{display:flex;flex-direction:column;align-items:center;justify-content:center}
 .ft .b .tx{font-family:'Courier New',monospace;font-size:8.5pt;letter-spacing:.8mm;margin-top:.8mm}
 </style></head><body><div class="r">
-<div class="h"><div><div class="t1">ENVÍO DE: ${rEsc(o.empresa)} (${rEsc(o.tag)})</div><div class="t2">${rEsc(o.dom)}</div><div class="t2">Teléfono Ventas: ${VENTAS_TEL}</div></div><img src="${logo}" alt=""></div>
+<div class="h"><div><div class="t1">ENVÍO DE: ${rEsc(o.empresa)} (${rEsc(o.tag)})</div><div class="t2">${rEsc(o.dom)}</div><div class="t2">Teléfono Ventas: ${VENTAS_TEL}</div></div><img src="${logo}" alt=""/></div>
 <div class="row" style="grid-row:2"><div class="lab">Sres:</div><div class="val" style="font-size:18pt">${rEsc(d.sres)}</div></div>
 <div class="row" style="grid-row:3"><div class="lab">Domicilio:</div><div class="val" style="font-size:14pt">${rEsc(d.dom)}</div></div>
 <div class="bul"><div class="lab">Bultos</div>
@@ -3232,11 +3232,44 @@ async function qzConnect(){
   qz.security.setSignaturePromise(()=>(resolve)=>resolve());
   await withTimeout(qz.websocket.connect({retries:1, delay:1}), 15000, 'QZ Tray no responde (¿está abierto?)');
 }
+// Rótulo -> PNG blanco/negro a 203 dpi (8 puntos/mm), ya girado según printRot()
+async function rotuloPng(p){
+  const doc = rotuloOne(p);
+  const css = doc.match(/<style>([\s\S]*?)<\/style>/)[1];
+  const body = doc.slice(doc.indexOf('<body>')+6, doc.indexOf('</body>'));
+  const W = 566.93, H = 415.75;                       // 150 x 110 mm en px CSS
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="'+W+'" height="'+H+'"><foreignObject x="0" y="0" width="'+W+'" height="'+H+'">'
+    + '<div xmlns="http://www.w3.org/1999/xhtml" style="width:150mm;height:110mm;background:#fff;color:#000;font-family:Arial,Helvetica,sans-serif"><style>'+css+'</style>'+body+'</div></foreignObject></svg>';
+  const img = new Image();
+  await new Promise((res,rej)=>{ img.onload=res; img.onerror=()=>rej(new Error('No se pudo armar la imagen del rótulo')); img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg); });
+  const rot = printRot();
+  const mm = 8;                                        // puntos por mm (203 dpi)
+  const cw = rot===0 ? 150*mm : 110*mm, ch = rot===0 ? 110*mm : 150*mm;
+  const cv = document.createElement('canvas'); cv.width = cw; cv.height = ch;
+  const ctx = cv.getContext('2d');
+  ctx.fillStyle = '#fff'; ctx.fillRect(0,0,cw,ch);
+  ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+  if(rot===0){ ctx.drawImage(img,0,0,cw,ch); }
+  else {
+    const S = 0.94, lw = 150*mm*S, lh = 110*mm*S;      // 141 x 103,4 mm: entra en los 104 mm imprimibles
+    ctx.save();
+    if(rot===90){ ctx.translate((cw+lh)/2, (ch-lw)/2); ctx.rotate(Math.PI/2); }
+    else        { ctx.translate((cw-lh)/2, (ch+lw)/2); ctx.rotate(-Math.PI/2); }
+    ctx.drawImage(img,0,0,lw,lh);
+    ctx.restore();
+  }
+  const id = ctx.getImageData(0,0,cw,ch), d = id.data;  // blanco y negro puro (barras nítidas)
+  for(let i=0;i<d.length;i+=4){ const v = (d[i]*0.3+d[i+1]*0.59+d[i+2]*0.11) < 170 ? 0 : 255; d[i]=d[i+1]=d[i+2]=v; d[i+3]=255; }
+  ctx.putImageData(id,0,0);
+  return cv.toDataURL('image/png').split(',')[1];
+}
 async function qzPrint(printerName, payload){
   const list = Array.isArray(payload) ? payload : [payload];
   await qzConnect();
-  const cfg = qz.configs.create(printerName, { size: printRot()===0 ? {width:150,height:110} : {width:110,height:150}, units:'mm', margins:0, colorType:'blackwhite', scaleContent:true, copies:1 });
-  await qz.print(cfg, list.map(x=>({ type:'pixel', format:'html', flavor:'plain', data: rotuloDoc(x) })));
+  const cfg = qz.configs.create(printerName, { size: printRot()===0 ? {width:150,height:110} : {width:110,height:150}, units:'mm', margins:0, colorType:'blackwhite', scaleContent:true, interpolation:'nearest-neighbor', copies:1 });
+  const data = [];
+  for(const x of list) data.push({ type:'pixel', format:'image', flavor:'base64', data: await rotuloPng(x) });
+  await qz.print(cfg, data);
 }
 function browserPrint(payload){
   const f = document.createElement('iframe');
