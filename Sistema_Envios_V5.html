@@ -781,7 +781,7 @@ tr.row-warn{background:rgba(138,106,10,.05)}
 // ═══════════════════════════════════════════
 // CONSTANTES
 // ═══════════════════════════════════════════
-const APP_VERSION = '20261204.1725'; // ← generado automáticamente por Claude al crear el archivo (YYYYMMDD.HHMM)
+const APP_VERSION = '20261204.1745'; // ← generado automáticamente por Claude al crear el archivo (YYYYMMDD.HHMM)
 const GAS_URL = 'https://script.google.com/macros/s/AKfycbwAhNnv4KL8J36WQ8wzqXWtXqFhTTJFuweFY2oMtdJVmNoZ_AI3DFGt5MQU8ioH7UYF/exec';
 const DEPOTS  = ['Pico','MDP','Bs As','Rosario'];
 const ROUTE_DEFS = [
@@ -1375,7 +1375,11 @@ function startApp(){
   startAutoRefresh();
   setTimeout(checkNotifications, 2000);
   loadPrinters().then(startPrintQueue);
-  loadHojas();
+  loadHojas().then(()=>{   // redibuja la vista activa para que los remitos con hoja de ruta muestren la vista previa
+    const av = document.querySelector('.view.active'); if(!av) return;
+    const vid = av.id.replace('view-','');
+    try{ if(vid==='dashboard') renderDash(); if(vid==='envios') renderEnvios(); if(vid==='recepcion') renderRecepcion(); }catch(e){}
+  });
   if(/[?&#]etiquetas/i.test(location.search+location.hash) && u.role!=='readonly') setTimeout(openEtq, 600);
   // Mostrar botón TV para admin y readonly
   const btnTV = document.getElementById('btn-tv');
@@ -1727,7 +1731,7 @@ function renderEnvios(){
   document.getElementById('th-acciones3').style.display=isAdmin?'':'none';
   const esSistema=(e)=>e.creadoPor==='sistema-remitos';
   const badgeSistema=`<span class="badge-sistema" title="Cargado automáticamente por el sistema de remitos">🤖 Auto</span>`;
-  const remitoCell=(e)=>isAdmin?`<td class="mono" style="color:var(--blue-md);font-weight:600;padding:4px 10px">${esSistema(e)?badgeSistema+' ':''}<input class="remito-edit" value="${e.remito}" data-orig="${e.remito}" onblur="editRemito('${e.id}',this)" onkeydown="if(event.key==='Enter')this.blur();if(event.key==='Escape'){this.value=this.dataset.orig;this.blur()}" title="Enter/Esc"/> <span class="remito-print" onclick="openPrint('${e.id}')" title="Imprimir rótulo"><span class="pi">🖨</span></span>${hrIcon(e)}</td>`:`<td class="mono" style="color:var(--blue-md);font-weight:600">${esSistema(e)?badgeSistema+' ':''}${remLink(e)}</td>`;
+  const remitoCell=(e)=>isAdmin?`<td class="mono" style="color:var(--blue-md);font-weight:600;padding:4px 10px">${esSistema(e)?badgeSistema+' ':''}<input class="remito-edit" ${_hojas[e.id]?hrHov(e):''} value="${e.remito}" data-orig="${e.remito}" onblur="editRemito('${e.id}',this)" onkeydown="if(event.key==='Enter')this.blur();if(event.key==='Escape'){this.value=this.dataset.orig;this.blur()}" title="Enter/Esc"/> <span class="remito-print" onclick="openPrint('${e.id}')" title="Imprimir rótulo"><span class="pi">🖨</span></span>${hrIcon(e)}</td>`:`<td class="mono" style="color:var(--blue-md);font-weight:600">${esSistema(e)?badgeSistema+' ':''}${remLink(e)}</td>`;
 
   // (edición via modal ✏️ — ver openEdicion())
 
@@ -3137,8 +3141,8 @@ const BRANCHES = {
 const QZ_SRC = 'https://cdn.jsdelivr.net/npm/qz-tray@2.2.5/qz-tray.js';
 
 function remLink(e){
-  if(!currentUser || currentUser.role==='readonly') return rEsc(e.remito)+(_hojas[e.id]?hrIcon(e):'');
-  return `<span class="remito-print" onclick="openPrint('${e.id}')" title="Imprimir rótulo">${rEsc(e.remito)}<span class="pi">🖨</span></span>${hrIcon(e)}`;
+  if(!currentUser || currentUser.role==='readonly') return (_hojas[e.id]?`<span ${hrHov(e)}>${rEsc(e.remito)}</span>`:rEsc(e.remito))+(_hojas[e.id]?hrIcon(e):'');
+  return `<span class="remito-print" ${_hojas[e.id]?hrHov(e):''} onclick="openPrint('${e.id}')" title="Imprimir rótulo">${rEsc(e.remito)}<span class="pi">🖨</span></span>${hrIcon(e)}`;
 }
 function rEsc(s){ return String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
 function normRem(s){ return String(s||'').replace(/[^0-9A-Za-z]/g,'').toUpperCase(); }
@@ -3983,9 +3987,34 @@ let _hojas = {};
 async function loadHojas(){
   try{ const r = await gasPost('getHojasRuta'); if(r && r.ok && r.data) _hojas = r.data; }catch(e){ console.warn('[hojas de ruta]', e); }
 }
+function hrHov(e){ return `onmouseenter="hrHover(event,'${e.id}')" onmousemove="hrHoverMove(event)" onmouseleave="hrHoverOff()"`; }
+function hrHover(ev,id){
+  const h = _hojas[id]; if(!h || !h.d) return;
+  const d = h.d, rows = d.r||[];
+  let pop = document.getElementById('hr-pop');
+  if(!pop){ pop = document.createElement('div'); pop.id='hr-pop';
+    pop.style.cssText='position:fixed;z-index:9000;background:#fff;border:1.5px solid var(--border);border-radius:12px;box-shadow:0 10px 32px rgba(0,0,0,.22);padding:10px 12px;max-width:480px;font-size:.78rem;pointer-events:none';
+    document.body.appendChild(pop); }
+  pop.innerHTML = `<div style="font-weight:800;margin-bottom:6px">📋 Hoja de ruta ${rEsc(d.hr||'')}${d.t?' · '+rEsc(d.t):''}${d.s?' · '+rEsc(d.s):''}</div>
+    <table style="border-collapse:collapse;width:100%"><thead><tr style="text-align:left;color:#6b7280;font-size:.66rem;text-transform:uppercase"><th style="padding:2px 6px">Cliente</th><th style="padding:2px 6px">Remito(s)</th><th style="padding:2px 6px;text-align:center">Bultos</th></tr></thead>
+    <tbody>${rows.slice(0,15).map(r=>`<tr style="border-top:1px solid #eef0f4"><td style="padding:3px 6px;font-weight:700">${rEsc(r[1])}</td><td style="padding:3px 6px;white-space:nowrap" class="mono">${String(r[2]||'').split(',').map(x=>rEsc(x.replace('-',' - '))).join('<br>')}</td><td style="padding:3px 6px;text-align:center;font-weight:800">${rEsc(r[3])}</td></tr>`).join('')}</tbody></table>
+    ${rows.length>15?`<div style="color:#6b7280;margin-top:4px">… y ${rows.length-15} más (clic en 📋 para ver todo)</div>`:''}
+    <div style="text-align:right;font-weight:800;margin-top:5px">Total bultos: ${rEsc(d.n)}</div>`;
+  pop.style.display = 'block';
+  hrHoverMove(ev);
+}
+function hrHoverMove(ev){
+  const pop = document.getElementById('hr-pop'); if(!pop || pop.style.display==='none') return;
+  const pw = pop.offsetWidth, ph = pop.offsetHeight;
+  let x = ev.clientX + 16, y = ev.clientY + 14;
+  if(x + pw > window.innerWidth - 8) x = Math.max(8, ev.clientX - pw - 16);
+  if(y + ph > window.innerHeight - 8) y = Math.max(8, window.innerHeight - ph - 8);
+  pop.style.left = x+'px'; pop.style.top = y+'px';
+}
+function hrHoverOff(){ const pop = document.getElementById('hr-pop'); if(pop) pop.style.display='none'; }
 function hrIcon(e){
   const has = !!_hojas[e.id];
-  return `<span class="pi" onclick="event.stopPropagation();openHR('${e.id}')" title="${has?'Ver la hoja de ruta de este remito':'Subir la hoja de ruta de este remito'}" style="cursor:pointer;margin-left:5px;opacity:${has?1:.35}">📋</span>`;
+  return `<span class="pi" ${has?hrHov(e):''} onclick="event.stopPropagation();openHR('${e.id}')" title="${has?'Ver la hoja de ruta de este remito':'Subir la hoja de ruta de este remito'}" style="cursor:pointer;margin-left:5px;opacity:${has?1:.35}">📋</span>`;
 }
 // Recibe items [{s,x,y}] (y hacia abajo) de la página y devuelve la hoja de ruta
 function parseHojaRuta(items){
@@ -4059,6 +4088,7 @@ async function pdfItems(file){
 let _hrId = null;
 async function openHR(id){
   if(!currentUser) return;
+  hrHoverOff();
   const e = envios.find(x=>x.id===id); if(!e) return;
   _hrId = id;
   const canEdit = currentUser.role!=='readonly';
