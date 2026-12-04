@@ -3133,7 +3133,8 @@ function rotuloPayload(e, flags){
     fecha: rotuloFecha(e.fechaCarga || e.fecha),
     pwf: /web/i.test(tipo), compras: /compras/i.test(tipo),
     bateria: !!(flags&&flags.bateria), fragil: !!(flags&&flags.fragil),
-    i: 1, n: normCant(e.cantidad) * (/pallet|caj[oó]n/i.test(String(e.modalidad||'')) ? 5 : 1)
+    i: 1, n: normCant(e.cantidad),
+    copias: /pallet|caj[oó]n/i.test(String(e.modalidad||'')) ? 5 : 1   // pallet/cajón: 5 rótulos por unidad (4 lados + arriba)
   };
 }
 // Rotación del rótulo al imprimir: la PC42t imprime máx. 104 mm de ancho, así que el
@@ -3300,7 +3301,7 @@ function prPayload(){
 function prList(){
   const p = prPayload(); if(!p) return null;
   const out = [];
-  for(let k=1;k<=p.n;k++) out.push(Object.assign({}, p, {i:k}));
+  for(let k=1;k<=p.n;k++) for(let c=0;c<(p.copias||1);c++) out.push(Object.assign({}, p, {i:k}));
   return out;
 }
 function prPreview(){
@@ -3308,7 +3309,8 @@ function prPreview(){
   const nEl = document.getElementById('pr-n');
   if(nEl){ const ee = envios.find(x=>x.id===_prId)||{};
     const por5 = /pallet|caj[oó]n/i.test(String(ee.modalidad||''));
-    nEl.textContent = p.n>1 ? ('Se imprimirán '+p.n+' rótulos (1/'+p.n+' … '+p.n+'/'+p.n+')'+(por5?' — '+normCant(ee.cantidad)+' '+ee.modalidad+' × 5 (4 lados + arriba)':'')) : ''; }
+    const tot = p.n*(p.copias||1);
+    nEl.textContent = tot>1 ? ('Se imprimirán '+tot+' rótulos'+(por5?': 5 por cada '+String(ee.modalidad).toLowerCase()+' (4 lados + arriba)'+(p.n>1?' — 5 con 1/'+p.n+(p.n>2?', 5 con 2/'+p.n+'…':' y 5 con 2/'+p.n):''):(p.n>1?' (1/'+p.n+' … '+p.n+'/'+p.n+')':''))) : ''; }
   document.getElementById('pr-frame').srcdoc = rotuloDoc(p, true);
 }
 function openPrint(id){
