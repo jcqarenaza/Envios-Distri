@@ -669,9 +669,10 @@ tr.row-warn{background:rgba(138,106,10,.05)}
         <input type="number" id="et-copias" min="1" max="500" style="width:100%;padding:10px 12px;border:1.5px solid var(--border);border-radius:10px;font-size:1rem"/></div>
     </div>
     <div id="et-via-wrap" style="margin-bottom:10px"><div style="font-size:.72rem;font-weight:700;color:var(--text2);text-transform:uppercase;letter-spacing:.4px;margin-bottom:5px">Imprimir</div>
-      <select id="et-via" style="width:100%;padding:9px 11px;border:1.5px solid var(--border);border-radius:10px;font-size:.88rem;font-family:inherit">
+      <select id="et-via" onchange="etqDestHint()" style="width:100%;padding:9px 11px;border:1.5px solid var(--border);border-radius:10px;font-size:.88rem;font-family:inherit">
         <option value="cola">En la impresora de la sucursal (la PC de la impresora la imprime sola)</option>
         <option value="qz">Directo desde esta PC (QZ de esta PC)</option></select></div>
+    <div id="et-dest" style="font-size:.78rem;color:var(--text3);margin-bottom:6px"></div>
     <div id="et-warn" style="font-size:.78rem;color:var(--alert);font-weight:700;min-height:1em;margin-bottom:6px"></div>
     <div style="width:100%;height:270px;overflow:hidden;border:1.5px solid var(--border);border-radius:12px;background:#f7f9fc;display:flex;justify-content:center;align-items:center">
       <iframe id="et-frame" style="width:208px;height:167px;border:0;background:#fff;transform:scale(1.5);pointer-events:none"></iframe>
@@ -697,7 +698,7 @@ tr.row-warn{background:rgba(138,106,10,.05)}
       <label class="pr-chk"><input type="checkbox" id="pr-fragil" onchange="prPreview()"> FRAGIL</label>
     </div>
     <div id="pr-dest-wrap" style="margin-bottom:12px"><div style="font-size:.72rem;font-weight:700;color:var(--text2);text-transform:uppercase;letter-spacing:.4px;margin-bottom:6px">Imprimir en</div>
-      <select id="pr-dest" style="width:100%;padding:9px 11px;border:1.5px solid var(--border);border-radius:10px;font-size:.88rem;font-family:inherit"></select></div>
+      <select id="pr-dest" onchange="prDestHint()" style="width:100%;padding:9px 11px;border:1.5px solid var(--border);border-radius:10px;font-size:.88rem;font-family:inherit"></select></div>
     <div id="pr-hint" style="font-size:.78rem;color:var(--text3);margin-bottom:10px"></div>
     <div style="width:100%;overflow:hidden;border:1.5px solid var(--border);border-radius:12px;background:#fff;height:262px;display:flex;justify-content:center;align-items:flex-start;padding-top:6px">
       <iframe id="pr-frame" style="width:567px;height:416px;border:0;transform:scale(.6);transform-origin:top center;margin-bottom:-166px;pointer-events:none"></iframe>
@@ -766,7 +767,7 @@ tr.row-warn{background:rgba(138,106,10,.05)}
 // ═══════════════════════════════════════════
 // CONSTANTES
 // ═══════════════════════════════════════════
-const APP_VERSION = '20261204.1630'; // ← generado automáticamente por Claude al crear el archivo (YYYYMMDD.HHMM)
+const APP_VERSION = '20261204.1640'; // ← generado automáticamente por Claude al crear el archivo (YYYYMMDD.HHMM)
 const GAS_URL = 'https://script.google.com/macros/s/AKfycbwAhNnv4KL8J36WQ8wzqXWtXqFhTTJFuweFY2oMtdJVmNoZ_AI3DFGt5MQU8ioH7UYF/exec';
 const DEPOTS  = ['Pico','MDP','Bs As','Rosario'];
 const ROUTE_DEFS = [
@@ -3378,6 +3379,31 @@ function prPreview(){
     nEl.textContent = tot>1 ? ('Se imprimirán '+tot+' rótulos'+(por5?': 5 por cada '+String(ee.modalidad).toLowerCase()+' (4 lados + arriba)'+(p.n>1?' — 5 con 1/'+p.n+(p.n>2?', 5 con 2/'+p.n+'…':' y 5 con 2/'+p.n):''):(p.n>1?' (1/'+p.n+' … '+p.n+'/'+p.n+')':''))) : ''; }
   document.getElementById('pr-frame').srcdoc = rotuloDoc(p, true);
 }
+function destHintText(depot, mode, name){
+  if(mode==='local') return '🖥️ Se abre el diálogo de impresión de esta PC';
+  if(!name) return '⚠ '+rEsc(depot)+' no tiene impresora configurada (Transportes → Impresoras)';
+  if(mode==='qz') return '🖨️ Imprime directo desde esta PC en: <b>'+rEsc(name)+'</b>';
+  return '📨 Va a la cola de '+rEsc(depot)+' y la imprime la PC de '+rEsc(depot)+' en: <b>'+rEsc(name)+'</b>';
+}
+function prDestHint(){
+  const el = document.getElementById('pr-hint'); if(!el || !currentUser) return;
+  let depot, mode;
+  if(currentUser.role==='admin'){
+    const t = document.getElementById('pr-dest').value;
+    if(t==='__local'){ depot=''; mode='local'; }
+    else if(t.indexOf('qz:')===0){ depot=t.slice(3); mode='qz'; }
+    else { depot=t; mode='cola'; }
+  } else { depot = currentUser.depot; mode = qzSignActive() ? 'qz' : 'cola'; }
+  const name = _printers[depot];
+  el.innerHTML = (!name && currentUser.role!=='admin') ? '⚠ Sin impresora configurada para tu depósito — se usará el diálogo del navegador.' : destHintText(depot, mode, name);
+}
+function etqDestHint(){
+  const el = document.getElementById('et-dest'); if(!el || !currentUser) return;
+  const depot = etqValues().depot;
+  const viaEl = document.getElementById('et-via');
+  const mode = (isMobileDevice() || !qzSignActive() || (viaEl && viaEl.value==='cola')) ? 'cola' : 'qz';
+  el.innerHTML = destHintText(depot, mode, _printers[depot+'|et']);
+}
 function openPrint(id){
   if(!currentUser || currentUser.role==='readonly'){ toast('Sin permiso para imprimir'); return; }
   const e = envios.find(x=>x.id===id); if(!e) return;
@@ -3398,10 +3424,9 @@ function openPrint(id){
       DEPOTS.map(d=>`<option value="${d}"${(!direct && d===e.origen)?' selected':''}>Mandar a la cola de ${d} (la imprime la PC de ${d})</option>`).join('') +
       '<option value="__local">Esta PC (diálogo del navegador)</option>';
   } else {
-    const pn = _printers[currentUser.depot];
-    document.getElementById('pr-hint').textContent = pn ? ('Se imprime en: ' + pn) : 'Sin impresora configurada para tu depósito — se usará el diálogo del navegador.';
   }
-  document.getElementById('pr-hint').style.display = isAdmin ? 'none' : '';
+  document.getElementById('pr-hint').style.display = '';
+  prDestHint();
   document.getElementById('mo-print').classList.add('open');
   prPreview();
 }
@@ -3683,6 +3708,7 @@ function etqValues(){
   };
 }
 function etqPreview(){
+  etqDestHint();
   const v = etqValues();
   const warn = document.getElementById('et-warn');
   if(!v.p.code){ document.getElementById('et-frame').srcdoc = ''; warn.textContent=''; return; }
