@@ -350,6 +350,10 @@ tr.row-warn{background:rgba(138,106,10,.05)}
 .remito-print .pi{font-size:.8em;opacity:.55;margin-left:3px}
 .pr-chk{display:flex;align-items:center;gap:8px;padding:9px 12px;border:1.5px solid var(--border);border-radius:12px;font-weight:700;font-size:.85rem;cursor:pointer;user-select:none}
 .pr-chk input{width:18px;height:18px;accent-color:#1a3c78}
+
+/* Modales de impresión: se pueden deslizar y el botón queda siempre a la vista */
+#mo-etq .modal,#mo-print .modal{max-height:94vh;overflow-y:auto}
+#mo-etq .mf,#mo-print .mf{position:sticky;bottom:-1px;background:#fff;padding-top:12px;margin-top:8px;z-index:2}
 </style>
 </head>
 <body>
@@ -668,8 +672,8 @@ tr.row-warn{background:rgba(138,106,10,.05)}
         <option value="cola">En la impresora de la sucursal (la PC de la impresora la imprime sola)</option>
         <option value="qz">Directo desde esta PC (QZ de esta PC)</option></select></div>
     <div id="et-warn" style="font-size:.78rem;color:var(--alert);font-weight:700;min-height:1em;margin-bottom:6px"></div>
-    <div style="width:100%;height:330px;overflow:hidden;border:1.5px solid var(--border);border-radius:12px;background:#f7f9fc;display:flex;justify-content:center;align-items:center">
-      <iframe id="et-frame" style="width:208px;height:167px;border:0;background:#fff;transform:scale(1.8);pointer-events:none"></iframe>
+    <div style="width:100%;height:270px;overflow:hidden;border:1.5px solid var(--border);border-radius:12px;background:#f7f9fc;display:flex;justify-content:center;align-items:center">
+      <iframe id="et-frame" style="width:208px;height:167px;border:0;background:#fff;transform:scale(1.5);pointer-events:none"></iframe>
     </div>
     <div class="mf">
       <button class="btn bg" onclick="closeEtq()">Cancelar</button>
@@ -761,7 +765,7 @@ tr.row-warn{background:rgba(138,106,10,.05)}
 // ═══════════════════════════════════════════
 // CONSTANTES
 // ═══════════════════════════════════════════
-const APP_VERSION = '20261204.0930'; // ← generado automáticamente por Claude al crear el archivo (YYYYMMDD.HHMM)
+const APP_VERSION = '20261204.1009'; // ← generado automáticamente por Claude al crear el archivo (YYYYMMDD.HHMM)
 const GAS_URL = 'https://script.google.com/macros/s/AKfycbwAhNnv4KL8J36WQ8wzqXWtXqFhTTJFuweFY2oMtdJVmNoZ_AI3DFGt5MQU8ioH7UYF/exec';
 const DEPOTS  = ['Pico','MDP','Bs As','Rosario'];
 const ROUTE_DEFS = [
@@ -2319,6 +2323,7 @@ function renderTransportesView(){
   const content=document.getElementById('transportes-content');
   content.innerHTML=`
     <div class="card" id="printers-card" style="margin-bottom:14px"></div>
+    <div class="card" id="etqlinks-card" style="margin-bottom:14px"></div>
     <div class="card" id="qzsign-card" style="margin-bottom:14px"></div>
     <div class="card" style="margin-bottom:14px">
       <div style="font-size:.78rem;font-weight:700;color:var(--text2);margin-bottom:8px;text-transform:uppercase;letter-spacing:.4px">➕ Agregar transporte</div>
@@ -2335,6 +2340,7 @@ function renderTransportesView(){
   buildTraGrid();
   renderPrintersCard();
   renderQzSignCard();
+  renderEtqLinksCard();
 }
 
 function buildTraGrid(){
@@ -3597,8 +3603,8 @@ function etqBrowserPrint(p, copies){
 }
 async function etqPrintQz(name, p, copies){
   await qzConnect();
-  // Tamaño REAL: 203 dpi y sin escalar, así no depende del tamaño de papel que tenga el driver
-  const cfg = qz.configs.create(name, { size:{width:55,height:44}, units:'mm', margins:0, density:203, scaleContent:false, colorType:'blackwhite', interpolation:'nearest-neighbor', copies:copies });
+  // Tamaño REAL: 8 puntos/mm (= 203 dpi, con units:'mm' la densidad va en puntos por mm) y sin escalar, así no depende del tamaño de papel que tenga el driver
+  const cfg = qz.configs.create(name, { size:{width:55,height:44}, units:'mm', margins:0, density:8, scaleContent:false, colorType:'blackwhite', interpolation:'nearest-neighbor', copies:copies });
   await qz.print(cfg, [{ type:'pixel', format:'image', flavor:'base64', data: await etqPng(p) }]);
 }
 // ¿Celular o tablet? (ahí no hay QZ ni impresora: se manda a la cola del depósito)
@@ -3736,6 +3742,92 @@ async function saveQzSign(){
   renderQzSignCard();
 }
 function clearQzSign(){ localStorage.removeItem('dl_qz_cert'); localStorage.removeItem('dl_qz_key'); _qzKeyObj=null; toast('Firma quitada de esta PC'); renderQzSignCard(); }
+
+
+// ── Página pública de etiquetas (link sin login: ?etq=pico&k=CLAVE) ──────
+const ETQ_PUB_NAMES = { pico:'Pico', mdp:'MDP', bsas:'Bs As', rosario:'Rosario' };
+(function(){
+  const q = new URLSearchParams(location.search);
+  const key = (q.get('etq')||'').toLowerCase(), tk = q.get('k')||'';
+  if(!key || !ETQ_PUB_NAMES[key]) return;
+  const depot = ETQ_PUB_NAMES[key];
+  document.addEventListener('DOMContentLoaded', ()=>{
+    const box = document.createElement('div');
+    box.style.cssText = 'position:fixed;inset:0;z-index:99999;background:#fff;overflow:auto;font-family:Figtree,Arial,sans-serif';
+    box.innerHTML = `<div style="max-width:460px;margin:0 auto;padding:18px 16px 40px">
+      <div style="font-family:Outfit,Arial,sans-serif;font-size:1.5rem;font-weight:800;color:#1a3c78;margin-bottom:2px">🏷️ Etiquetas</div>
+      <div style="color:#5A6478;font-size:.9rem;margin-bottom:16px">Se imprimen en la impresora de <b>${rEsc(depot)}</b></div>
+      <label style="display:block;font-size:.75rem;font-weight:700;color:#5A6478;text-transform:uppercase;margin-bottom:5px">Código o texto</label>
+      <input id="ep-code" type="text" maxlength="30" autocomplete="off" autocapitalize="characters" placeholder="Ej: FRI334318MM" style="width:100%;padding:14px;border:2px solid #E8ECF3;border-radius:14px;font-size:1.15rem;font-family:'JetBrains Mono',monospace;margin-bottom:12px;box-sizing:border-box"/>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px">
+        <div><label style="display:block;font-size:.75rem;font-weight:700;color:#5A6478;text-transform:uppercase;margin-bottom:5px">Cantidad del artículo</label>
+          <input id="ep-cant" type="number" inputmode="numeric" min="1" value="1" style="width:100%;padding:14px;border:2px solid #E8ECF3;border-radius:14px;font-size:1.15rem;box-sizing:border-box"/></div>
+        <div><label style="display:block;font-size:.75rem;font-weight:700;color:#5A6478;text-transform:uppercase;margin-bottom:5px">Etiquetas a imprimir</label>
+          <input id="ep-copias" type="number" inputmode="numeric" min="1" max="100" value="1" style="width:100%;padding:14px;border:2px solid #E8ECF3;border-radius:14px;font-size:1.15rem;box-sizing:border-box"/></div>
+      </div>
+      <div id="ep-warn" style="font-size:.8rem;color:#C23B52;font-weight:700;min-height:1.1em;margin-bottom:8px"></div>
+      <div style="height:290px;overflow:hidden;border:2px solid #E8ECF3;border-radius:14px;background:#F7F9FC;display:flex;justify-content:center;align-items:center;margin-bottom:14px">
+        <iframe id="ep-frame" style="width:208px;height:167px;border:0;background:#fff;transform:scale(1.5);pointer-events:none"></iframe></div>
+      <button id="ep-ok" style="width:100%;padding:16px;border:0;border-radius:999px;background:#1a3c78;color:#fff;font-size:1.1rem;font-weight:800">🏷️ Imprimir</button>
+      <div id="ep-msg" style="margin-top:14px;font-size:.95rem;font-weight:700;text-align:center;min-height:1.3em"></div></div>`;
+    document.body.appendChild(box);
+    const $ = id=>document.getElementById(id);
+    const vals = ()=>({ code:($('ep-code').value||'').trim().toUpperCase(), cant:Math.max(1,parseInt($('ep-cant').value)||1), copias:Math.max(1,Math.min(100,parseInt($('ep-copias').value)||1)) });
+    const prev = ()=>{
+      const v = vals();
+      if(!v.code){ $('ep-frame').srcdoc=''; $('ep-warn').textContent=''; return; }
+      $('ep-frame').srcdoc = etqDoc({ ini:ETQ_INI[depot]||'?', code:v.code, cant:v.cant }, 1);
+      $('ep-warn').textContent = etqLayout(v.code).dots<2 ? '⚠ Código largo: las barras salen muy finas y pueden no leerse.' : '';
+    };
+    ['ep-code','ep-cant'].forEach(id=>$(id).addEventListener('input', ()=>{ if(id==='ep-code') $(id).value=$(id).value.toUpperCase(); prev(); }));
+    $('ep-ok').addEventListener('click', async ()=>{
+      const v = vals(), msg = $('ep-msg');
+      if(!v.code){ msg.style.color='#C23B52'; msg.textContent='Escribí el código o texto'; return; }
+      $('ep-ok').disabled = true; $('ep-ok').textContent = 'Enviando...'; msg.textContent='';
+      try{
+        const r = await gasGet('etqPublic', { depot:key, k:tk, code:v.code, cant:v.cant, copies:v.copias });
+        if(!r || !r.ok) throw new Error((r&&r.error)||'No se pudo enviar');
+        msg.style.color='#1F8A60'; msg.textContent='✅ Enviado: '+v.copias+' etiqueta(s) de '+v.code+' a '+depot;
+        $('ep-code').value=''; prev(); $('ep-code').focus();
+      }catch(err){ msg.style.color='#C23B52'; msg.textContent='❌ '+(err.message||err); }
+      finally{ $('ep-ok').disabled=false; $('ep-ok').textContent='🏷️ Imprimir'; }
+    });
+    prev();
+  });
+})();
+
+// ── Admin: enlaces de etiquetas sin login ────────────────────────────────
+async function renderEtqLinksCard(){
+  const host = document.getElementById('etqlinks-card'); if(!host) return;
+  host.innerHTML = '<div style="font-size:.78rem;font-weight:700;color:var(--text2);text-transform:uppercase;letter-spacing:.4px">🔗 Enlaces de etiquetas (sin login)</div><div style="font-size:.8rem;color:var(--text3);margin-top:6px">Cargando...</div>';
+  let links = null;
+  try{ const r = await gasPost('getEtqLinks'); if(r && r.ok) links = r.data; else throw new Error((r&&r.error)||'Error'); }
+  catch(err){ host.innerHTML += '<div style="color:var(--alert);font-size:.8rem;margin-top:6px">❌ '+rEsc(err.message||err)+' (¿republicaste el Apps Script?)</div>'; return; }
+  const base = location.origin + location.pathname;
+  const names = { pico:'Pico', mdp:'MDP', bsas:'Bs As', rosario:'Rosario' };
+  host.innerHTML = `
+    <div style="font-size:.78rem;font-weight:700;color:var(--text2);margin-bottom:4px;text-transform:uppercase;letter-spacing:.4px">🔗 Enlaces de etiquetas (sin login)</div>
+    <div style="font-size:.78rem;color:var(--text3);margin-bottom:10px">Quien tenga el link imprime etiquetas en la impresora de esa sucursal, sin usuario ni contraseña. Si un link se filtra, generá uno nuevo y el viejo deja de funcionar.</div>
+    ${Object.keys(names).map(k=>{ const url = base+'?etq='+k+'&k='+links[k]; return `<div style="margin-bottom:10px"><div style="font-size:.72rem;font-weight:700;color:var(--text2);margin-bottom:3px">${names[k]}</div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap"><input type="text" readonly value="${rEsc(url)}" onfocus="this.select()" style="flex:1;min-width:200px;padding:8px 11px;border:1.5px solid var(--border);border-radius:8px;font-size:.75rem;font-family:'JetBrains Mono',monospace;background:var(--surface2)"/>
+      <button class="btn bs" onclick="copyEtqLink('${k}')">Copiar</button>
+      <button class="btn bg" onclick="resetEtqLink('${k}')">Generar nuevo</button></div></div>`; }).join('')}`;
+  host._links = links;
+}
+function copyEtqLink(k){
+  const host = document.getElementById('etqlinks-card'); if(!host || !host._links) return;
+  const url = location.origin + location.pathname + '?etq='+k+'&k='+host._links[k];
+  const done = ()=>toast('📋 Link copiado');
+  if(navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(done, ()=>prompt('Copiá el link:', url));
+  else prompt('Copiá el link:', url);
+}
+function resetEtqLink(k){
+  dlConfirm('Generar link nuevo','El link anterior de esta sucursal <b>dejará de funcionar</b>. ¿Continuar?', async ()=>{
+    const r = await gasPost('resetEtqToken', { key:k });
+    toast(r && r.ok ? '✅ Link nuevo generado' : '❌ '+((r&&r.error)||'Error'));
+    renderEtqLinksCard();
+  });
+}
 
 // ── Escaneo de código de barras (lector tipo teclado: números + Enter) ───
 (function(){
