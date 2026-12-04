@@ -661,7 +661,7 @@ tr.row-warn{background:rgba(138,106,10,.05)}
     <div id="et-dep-wrap" style="margin-bottom:10px"><div style="font-size:.72rem;font-weight:700;color:var(--text2);text-transform:uppercase;letter-spacing:.4px;margin-bottom:5px">Sucursal</div>
       <select id="et-dep" onchange="etqPreview()" style="width:100%;padding:9px 11px;border:1.5px solid var(--border);border-radius:10px;font-size:.88rem;font-family:inherit"></select></div>
     <div style="font-size:.72rem;font-weight:700;color:var(--text2);text-transform:uppercase;letter-spacing:.4px;margin-bottom:5px">Código o texto</div>
-    <input type="text" id="et-code" maxlength="30" oninput="this.value=this.value.toUpperCase();etqPreview()" onkeydown="if(event.key==='Enter')confirmEtq()" placeholder="Ej: FRI334318MM" style="width:100%;padding:10px 12px;border:1.5px solid var(--border);border-radius:10px;font-size:1rem;font-family:'JetBrains Mono',monospace;margin-bottom:10px"/>
+    <input type="text" id="et-code" maxlength="30" oninput="this.value=etqClean(this.value);etqPreview()" onkeydown="if(event.key==='Enter')confirmEtq()" placeholder="Ej: FRI334318MM" style="width:100%;padding:10px 12px;border:1.5px solid var(--border);border-radius:10px;font-size:1rem;font-family:'JetBrains Mono',monospace;margin-bottom:10px"/>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px">
       <div><div style="font-size:.72rem;font-weight:700;color:var(--text2);text-transform:uppercase;letter-spacing:.4px;margin-bottom:5px">Cantidad del artículo</div>
         <input type="number" id="et-cant" min="1" oninput="etqPreview()" style="width:100%;padding:10px 12px;border:1.5px solid var(--border);border-radius:10px;font-size:1rem"/></div>
@@ -781,7 +781,7 @@ tr.row-warn{background:rgba(138,106,10,.05)}
 // ═══════════════════════════════════════════
 // CONSTANTES
 // ═══════════════════════════════════════════
-const APP_VERSION = '20261204.1840'; // ← generado automáticamente por Claude al crear el archivo (YYYYMMDD.HHMM)
+const APP_VERSION = '20261204.1900'; // ← generado automáticamente por Claude al crear el archivo (YYYYMMDD.HHMM)
 const GAS_URL = 'https://script.google.com/macros/s/AKfycbwAhNnv4KL8J36WQ8wzqXWtXqFhTTJFuweFY2oMtdJVmNoZ_AI3DFGt5MQU8ioH7UYF/exec';
 const DEPOTS  = ['Pico','MDP','Bs As','Rosario'];
 const ROUTE_DEFS = [
@@ -3149,6 +3149,10 @@ function normRem(s){ return String(s||'').replace(/[^0-9A-Za-z]/g,'').toUpperCas
 
 // ── Code128 (set C si es todo numérico par, si no set B) ─────────────────
 const C128 = ["11011001100", "11001101100", "11001100110", "10010011000", "10010001100", "10001001100", "10011001000", "10011000100", "10001100100", "11001001000", "11001000100", "11000100100", "10110011100", "10011011100", "10011001110", "10111001100", "10011101100", "10011100110", "11001110010", "11001011100", "11001001110", "11011100100", "11001110100", "11101101110", "11101001100", "11100101100", "11100100110", "11101100100", "11100110100", "11100110010", "11011011000", "11011000110", "11000110110", "10100011000", "10001011000", "10001000110", "10110001000", "10001101000", "10001100010", "11010001000", "11000101000", "11000100010", "10110111000", "10110001110", "10001101110", "10111011000", "10111000110", "10001110110", "11101110110", "11010001110", "11000101110", "11011101000", "11011100010", "11011101110", "11101011000", "11101000110", "11100010110", "11101101000", "11101100010", "11100011010", "11101111010", "11001000010", "11110001010", "10100110000", "10100001100", "10010110000", "10010000110", "10000101100", "10000100110", "10110010000", "10110000100", "10011010000", "10011000010", "10000110100", "10000110010", "11000010010", "11001010000", "11110111010", "11000010100", "10001111010", "10100111100", "10010111100", "10010011110", "10111100100", "10011110100", "10011110010", "11110100100", "11110010100", "11110010010", "11011011110", "11011110110", "11110110110", "10101111000", "10100011110", "10001011110", "10111101000", "10111100010", "11110101000", "11110100010", "10111011110", "10111101110", "11101011110", "11110101110", "11010000100", "11010010000", "11010011100", "11000111010"];
+// Código de etiqueta: mayúsculas, sin tildes (Ñ→N) y solo caracteres que el Code 128 puede dibujar (ASCII imprimible: letras, números y - / . + # % & ( ) etc.)
+function etqClean(v){
+  return String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/[^\x20-\x7E]/g,'');
+}
 function code128Bits(text){
   const t = String(text), n = t.length;
   const segs = [];                                   // [tipo, texto]
@@ -3854,6 +3858,45 @@ async function qzSign(text){
   let bin=''; new Uint8Array(sig).forEach(x=>bin+=String.fromCharCode(x));
   return btoa(bin);
 }
+// Diagnóstico de la firma: ¿la clave corresponde al certificado, está vigente y el navegador puede firmar?
+function asn1(buf, o){ // devuelve {tag, start, end(hdr incl), vs (inicio contenido), ve}
+  const tag = buf[o]; let l = buf[o+1], p = o+2;
+  if(l & 0x80){ const n = l & 0x7f; l = 0; for(let i=0;i<n;i++) l = (l<<8) | buf[p+i]; p += n; }
+  return { tag, s:o, vs:p, ve:p+l };
+}
+function asn1Kids(buf, n){ const out=[]; let o = n.vs; while(o<n.ve){ const k = asn1(buf,o); out.push(k); o = k.ve; } return out; }
+function asn1Time(buf, n){
+  const t = String.fromCharCode.apply(null, buf.slice(n.vs, n.ve)); let y, r;
+  if(n.tag===0x17){ y = parseInt(t.slice(0,2)); y += y>=50 ? 1900 : 2000; r = t.slice(2); } else { y = parseInt(t.slice(0,4)); r = t.slice(4); }
+  return new Date(Date.UTC(y, parseInt(r.slice(0,2))-1, parseInt(r.slice(2,4)), parseInt(r.slice(4,6)), parseInt(r.slice(6,8))));
+}
+async function testQzSign(){
+  const cert = (localStorage.getItem('dl_qz_cert')||'').trim(), key = (localStorage.getItem('dl_qz_key')||'').trim();
+  if(!cert || !key){ toast('❌ Esta PC no tiene firma guardada (pegá el certificado y la clave y guardá)'); return; }
+  try{
+    const der = Uint8Array.from(atob(cert.replace(/-----[^-]+-----/g,'').replace(/\s+/g,'')), c=>c.charCodeAt(0));
+    const tbs = asn1Kids(der, asn1(der,0))[0], kids = asn1Kids(der, tbs);
+    const base = kids[0].tag===0xA0 ? 1 : 0;
+    const val = asn1Kids(der, kids[base+3]), desde = asn1Time(der, val[0]), hasta = asn1Time(der, val[1]);
+    const spki = der.slice(kids[base+5].s, kids[base+5].ve);
+    const pub = await crypto.subtle.importKey('spki', spki, {name:'RSASSA-PKCS1-v1_5', hash:'SHA-512'}, false, ['verify']);
+    const msg = 'prueba-firma-'+Date.now(), sig = Uint8Array.from(atob(await qzSign(msg)), c=>c.charCodeAt(0));
+    const ok = await crypto.subtle.verify('RSASSA-PKCS1-v1_5', pub, sig, new TextEncoder().encode(msg));
+    const hoy = new Date(), fmt = d=>d.toLocaleDateString('es-AR');
+    if(!ok) toast('❌ La clave privada NO corresponde a este certificado: pegá los dos archivos de la misma carpeta "QZ Tray Demo Cert"');
+    else if(hoy < desde || hoy > hasta) toast('❌ El certificado no está vigente (válido del '+fmt(desde)+' al '+fmt(hasta)+')');
+    else toast('✅ Firma correcta: el navegador firma bien y el certificado vale hasta '+fmt(hasta)+'. Si QZ sigue pidiendo Allow, QZ no confía en este certificado: mirá "Ver qué ve QZ"');
+  }catch(err){ toast('❌ No se pudo probar la firma: '+((err&&err.message)||err)); }
+}
+// Conecta con QZ y muestra con qué certificado se presenta esta PC y qué impresoras ve
+async function testQzConn(){
+  try{
+    await qzConnect();
+    const v = await qz.api.getVersion();
+    let list = []; try{ const l = await qz.printers.find(); list = Array.isArray(l) ? l : [l]; }catch(e){}
+    toast('🔌 QZ '+v+' conectado · firma '+(qzSignActive()?'cargada':'NO cargada')+' · impresoras que ve: '+(list.length?list.join(', '):'ninguna'));
+  }catch(err){ toast('❌ QZ: '+((err&&err.message)||err)); }
+}
 function renderQzSignCard(){
   const host = document.getElementById('qzsign-card'); if(!host) return;
   const on = qzSignActive();
@@ -3869,6 +3912,8 @@ function renderQzSignCard(){
     <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
       <button class="btn bs" onclick="saveQzSign()">💾 Guardar firma en esta PC</button>
       <button class="btn bg" onclick="clearQzSign()">Quitar firma de esta PC</button>
+      <button class="btn bg" onclick="testQzSign()">🔎 Probar firma</button>
+      <button class="btn bg" onclick="testQzConn()">🔌 Ver qué ve QZ</button>
     </div>`;
 }
 async function saveQzSign(){
@@ -3917,14 +3962,14 @@ const ETQ_PUB_NAMES = { pico:'Pico', mdp:'MDP', bsas:'Bs As', rosario:'Rosario' 
       <div id="ep-msg" style="margin-top:14px;font-size:.95rem;font-weight:700;text-align:center;min-height:1.3em"></div></div>`;
     document.body.appendChild(box);
     const $ = id=>document.getElementById(id);
-    const vals = ()=>({ code:($('ep-code').value||'').trim().toUpperCase(), cant:Math.max(1,parseInt($('ep-cant').value)||1), copias:Math.max(1,Math.min(100,parseInt($('ep-copias').value)||1)) });
+    const vals = ()=>({ code:etqClean($('ep-code').value||'').trim(), cant:Math.max(1,parseInt($('ep-cant').value)||1), copias:Math.max(1,Math.min(100,parseInt($('ep-copias').value)||1)) });
     const prev = ()=>{
       const v = vals();
       if(!v.code){ $('ep-frame').srcdoc=''; $('ep-warn').textContent=''; return; }
       $('ep-frame').srcdoc = etqDoc({ ini:ETQ_INI[depot]||'?', code:v.code, cant:v.cant }, 1);
       $('ep-warn').textContent = etqLayout(v.code).dots<2 ? '⚠ Código largo: las barras salen muy finas y pueden no leerse.' : '';
     };
-    ['ep-code','ep-cant'].forEach(id=>$(id).addEventListener('input', ()=>{ if(id==='ep-code') $(id).value=$(id).value.toUpperCase(); prev(); }));
+    ['ep-code','ep-cant'].forEach(id=>$(id).addEventListener('input', ()=>{ if(id==='ep-code') $(id).value=etqClean($(id).value); prev(); }));
     $('ep-ok').addEventListener('click', async ()=>{
       const v = vals(), msg = $('ep-msg');
       if(!v.code){ msg.style.color='#C23B52'; msg.textContent='Escribí el código o texto'; return; }
