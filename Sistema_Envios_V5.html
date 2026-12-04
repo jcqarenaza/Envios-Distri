@@ -571,8 +571,14 @@ tr.row-warn{background:rgba(138,106,10,.05)}
 
     <!-- TRANSPORTES (admin) -->
     <div id="view-transportes" class="view">
-      <div class="ph"><div class="ph-left"><div class="pt">🚛 Transportes</div><div class="ps">Transportes por depósito e impresoras de rótulos</div></div></div>
+      <div class="ph"><div class="ph-left"><div class="pt">🚛 Transportes</div><div class="ps">Transportes por depósito</div></div></div>
       <div id="transportes-content"></div>
+    </div>
+
+    <!-- IMPRESORAS (admin) -->
+    <div id="view-impresoras" class="view">
+      <div class="ph"><div class="ph-left"><div class="pt">🖨️ Impresoras</div><div class="ps">Impresoras de rótulos y etiquetas, firma de QZ Tray y links de etiquetas</div></div></div>
+      <div id="impresoras-content"></div>
     </div>
 
     <!-- SISTEMA (admin) -->
@@ -781,7 +787,7 @@ tr.row-warn{background:rgba(138,106,10,.05)}
 // ═══════════════════════════════════════════
 // CONSTANTES
 // ═══════════════════════════════════════════
-const APP_VERSION = '20261204.1950'; // ← generado automáticamente por Claude al crear el archivo (YYYYMMDD.HHMM)
+const APP_VERSION = '20261204.2000'; // ← generado automáticamente por Claude al crear el archivo (YYYYMMDD.HHMM)
 const GAS_URL = 'https://script.google.com/macros/s/AKfycbwAhNnv4KL8J36WQ8wzqXWtXqFhTTJFuweFY2oMtdJVmNoZ_AI3DFGt5MQU8ioH7UYF/exec';
 const DEPOTS  = ['Pico','MDP','Bs As','Rosario'];
 const ROUTE_DEFS = [
@@ -1088,11 +1094,11 @@ const USERS_META = {
   telev:        { role:'readonly', depot:null,      label:'Telev',         color:'#475569' },
 };
 
-const NAV_ICONS = {"dashboard": "<rect x=\"3\" y=\"3\" width=\"7\" height=\"9\" rx=\"2\"/><rect x=\"14\" y=\"3\" width=\"7\" height=\"5\" rx=\"2\"/><rect x=\"14\" y=\"12\" width=\"7\" height=\"9\" rx=\"2\"/><rect x=\"3\" y=\"16\" width=\"7\" height=\"5\" rx=\"2\"/>", "alta": "<path d=\"M12 5v14M5 12h14\"/>", "envios": "<path d=\"M3 7l9-4 9 4-9 4zM3 7v10l9 4 9-4V7\"/>", "recepcion": "<path d=\"M4 13h4l2 3h4l2-3h4M5 5h14l2 8v6H3v-6z\"/>", "rutas": "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M12 7v5l3 2\"/>", "transportes": "<path d=\"M2 6h12v10H2zM14 10h5l3 3v3h-8\"/><circle cx=\"7\" cy=\"18\" r=\"2\"/><circle cx=\"18\" cy=\"18\" r=\"2\"/>", "reporte": "<path d=\"M4 20V10M10 20V4M16 20v-7M22 20H2\"/>"};
-const NAV_SECTIONS = {dashboard:'Operación',alta:'Operación',envios:'Operación',recepcion:'Operación',rutas:'Análisis',transportes:'Análisis',reporte:'Análisis'};
+const NAV_ICONS = {"dashboard": "<rect x=\"3\" y=\"3\" width=\"7\" height=\"9\" rx=\"2\"/><rect x=\"14\" y=\"3\" width=\"7\" height=\"5\" rx=\"2\"/><rect x=\"14\" y=\"12\" width=\"7\" height=\"9\" rx=\"2\"/><rect x=\"3\" y=\"16\" width=\"7\" height=\"5\" rx=\"2\"/>", "alta": "<path d=\"M12 5v14M5 12h14\"/>", "envios": "<path d=\"M3 7l9-4 9 4-9 4zM3 7v10l9 4 9-4V7\"/>", "recepcion": "<path d=\"M4 13h4l2 3h4l2-3h4M5 5h14l2 8v6H3v-6z\"/>", "rutas": "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M12 7v5l3 2\"/>", "impresoras": "<path d=\"M6 9V3h12v6M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 14h12v7H6z\"/>", "transportes": "<path d=\"M2 6h12v10H2zM14 10h5l3 3v3h-8\"/><circle cx=\"7\" cy=\"18\" r=\"2\"/><circle cx=\"18\" cy=\"18\" r=\"2\"/>", "reporte": "<path d=\"M4 20V10M10 20V4M16 20v-7M22 20H2\"/>"};
+const NAV_SECTIONS = {dashboard:'Operación',alta:'Operación',envios:'Operación',recepcion:'Operación',rutas:'Análisis',transportes:'Análisis',impresoras:'Configuración',reporte:'Análisis'};
 const navSvg = id => `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${NAV_ICONS[id]||''}</svg>`;
 const NAV_ITEMS = {
-  admin:    [{id:'dashboard',icon:'📊',label:'Dashboard'},{id:'alta',icon:'➕',label:'Nuevo Envío'},{id:'envios',icon:'📦',label:'Todos los Envíos'},{id:'recepcion',icon:'📥',label:'Recepción'},{id:'rutas',icon:'🗺️',label:'Tiempos por Ruta'},{id:'transportes',icon:'🚛',label:'Transportes'},{id:'reporte',icon:'📈',label:'Reporte'}],
+  admin:    [{id:'dashboard',icon:'📊',label:'Dashboard'},{id:'alta',icon:'➕',label:'Nuevo Envío'},{id:'envios',icon:'📦',label:'Todos los Envíos'},{id:'recepcion',icon:'📥',label:'Recepción'},{id:'rutas',icon:'🗺️',label:'Tiempos por Ruta'},{id:'transportes',icon:'🚛',label:'Transportes'},{id:'reporte',icon:'📈',label:'Reporte'},{id:'impresoras',icon:'🖨️',label:'Impresoras'}],
   sucursal: [{id:'dashboard',icon:'📊',label:'Dashboard'},{id:'alta',icon:'➕',label:'Nuevo Envío'},{id:'envios',icon:'📦',label:'Todos los Envíos'},{id:'recepcion',icon:'📥',label:'Recepción'},{id:'rutas',icon:'🗺️',label:'Tiempos por Ruta'}],
   readonly: [{id:'dashboard',icon:'📊',label:'Dashboard'},{id:'envios',icon:'📦',label:'Todos los Envíos'},{id:'rutas',icon:'🗺️',label:'Tiempos por Ruta'}],
 };
@@ -1411,6 +1417,7 @@ function show(viewId){
   if(viewId==='recepcion')    renderRecepcion();
   if(viewId==='rutas')        renderRoutes();
   if(viewId==='transportes')  renderTransportesView();
+  if(viewId==='impresoras')   renderImpresorasView();
   if(viewId==='reporte')      renderReporte();
 }
 
@@ -2333,6 +2340,17 @@ function saveRoutes(){
 // TRANSPORTES
 // ═══════════════════════════════════════════
 let traTemp={};
+function renderImpresorasView(){
+  const content = document.getElementById('impresoras-content'); if(!content) return;
+  content.innerHTML = `
+    <div class="card" id="printers-card" style="margin-bottom:14px"></div>
+    <div class="card" id="qzsign-card" style="margin-bottom:14px"></div>
+    <div class="card" id="etqlinks-card" style="margin-bottom:14px"></div>`;
+  renderPrintersCard();
+  loadPrinters().then(renderPrintersCard);   // trae lo último guardado (otras PC pueden haber cambiado cosas)
+  renderQzSignCard();
+  renderEtqLinksCard();
+}
 function renderTransportesView(){
   // Migrar estructura vieja {dep:[lista]} → nueva {ori:{dst:[lista]}} si hace falta
   const raw=JSON.parse(JSON.stringify(depoTransportes));
@@ -2343,9 +2361,6 @@ function renderTransportesView(){
   } else { traTemp=raw; }
   const content=document.getElementById('transportes-content');
   content.innerHTML=`
-    <div class="card" id="printers-card" style="margin-bottom:14px"></div>
-    <div class="card" id="etqlinks-card" style="margin-bottom:14px"></div>
-    <div class="card" id="qzsign-card" style="margin-bottom:14px"></div>
     <div class="card" style="margin-bottom:14px">
       <div style="font-size:.78rem;font-weight:700;color:var(--text2);margin-bottom:8px;text-transform:uppercase;letter-spacing:.4px">➕ Agregar transporte</div>
       <div style="display:flex;gap:8px">
@@ -2359,10 +2374,6 @@ function renderTransportesView(){
       <button class="btn bg" onclick="renderTransportesView()">↺ Descartar</button>
     </div>`;
   buildTraGrid();
-  renderPrintersCard();
-  loadPrinters().then(renderPrintersCard);   // trae lo último guardado (otras PC pueden haber cambiado cosas)
-  renderQzSignCard();
-  renderEtqLinksCard();
 }
 
 function buildTraGrid(){
@@ -3318,7 +3329,7 @@ async function qzConnect(){
     qz.security.setSignaturePromise(()=>(resolve)=>resolve());
   }
   toast(qzSignActive() ? '🔐 Si QZ Tray muestra un cartel, tildá "Remember this decision" y apretá Allow'
-    : '⚠ Esta PC no tiene la firma de QZ cargada en este navegador, por eso aparece el cartel (cargala en Transportes → Firma de QZ Tray)');
+    : '⚠ Esta PC no tiene la firma de QZ cargada en este navegador, por eso aparece el cartel (cargala en Impresoras → Firma de QZ Tray)');
   await withTimeout(qz.websocket.connect({retries:1, delay:1}), 60000, 'QZ Tray no responde (¿está abierto? ¿cartel sin aceptar?)');
 }
 // Rótulo -> PNG blanco/negro a 203 dpi (8 puntos/mm), ya girado según printRot()
@@ -3406,7 +3417,7 @@ function prPreview(){
 }
 function destHintText(depot, mode, name){
   if(mode==='local') return '🖥️ Se abre el diálogo de impresión de esta PC';
-  if(!name) return '⚠ '+rEsc(depot)+' no tiene impresora configurada (Transportes → Impresoras)';
+  if(!name) return '⚠ '+rEsc(depot)+' no tiene impresora configurada (Impresoras)';
   if(mode==='qz') return '🖨️ Imprime directo desde esta PC en: <b>'+rEsc(name)+'</b>';
   return '📨 Va a la cola de '+rEsc(depot)+' y la imprime la PC de '+rEsc(depot)+' en: <b>'+rEsc(name)+'</b>';
 }
@@ -3488,7 +3499,7 @@ async function confirmPrint(){
       else if(target.indexOf('qz:')===0){
         const dep = target.slice(3);
         const pn = _printers[dep];
-        if(!pn) throw new Error('No hay impresora cargada para '+dep+' (Transportes → Impresoras)');
+        if(!pn) throw new Error('No hay impresora cargada para '+dep+' (Impresoras)');
         await qzPrint(pn, p, dep);
         toast('🖨️ Enviado a '+pn);
       } else {
