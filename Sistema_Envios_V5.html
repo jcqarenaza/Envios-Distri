@@ -787,7 +787,7 @@ tr.row-warn{background:rgba(138,106,10,.05)}
 // ═══════════════════════════════════════════
 // CONSTANTES
 // ═══════════════════════════════════════════
-const APP_VERSION = '20261205.1215'; // ← generado automáticamente por Claude al crear el archivo (YYYYMMDD.HHMM)
+const APP_VERSION = '20261205.1230'; // ← generado automáticamente por Claude al crear el archivo (YYYYMMDD.HHMM)
 const GAS_URL = 'https://script.google.com/macros/s/AKfycbwAhNnv4KL8J36WQ8wzqXWtXqFhTTJFuweFY2oMtdJVmNoZ_AI3DFGt5MQU8ioH7UYF/exec';
 const DEPOTS  = ['Pico','MDP','Bs As','Rosario'];
 const ROUTE_DEFS = [
@@ -4181,6 +4181,11 @@ function resetEtqLink(k){
 
 // ── Hoja de ruta (Central de Pedidos) por remito ─────────────────────────
 let _hojas = {};
+function hrRefreshViews(){   // redibuja la vista activa para que el ícono 📋 refleje si hay hoja o no
+  const av = document.querySelector('.view.active'); if(!av) return;
+  const vid = av.id.replace('view-','');
+  try{ if(vid==='dashboard') renderDash(); if(vid==='envios') renderEnvios(); if(vid==='recepcion') renderRecepcion(); }catch(e){}
+}
 async function loadHojas(){
   try{ const r = await gasPost('getHojasRuta'); if(r && r.ok && r.data) _hojas = r.data; }catch(e){ console.warn('[hojas de ruta]', e); }
 }
@@ -4333,6 +4338,7 @@ async function hrUpload(inp){
     if(!r || !r.ok) throw new Error((r&&r.error)||'No se pudo guardar (¿republicaste el Apps Script?)');
     _hojas[id] = { d:data, por:currentUser.id, en:new Date().toISOString() };
     toast('✅ Hoja de ruta cargada: '+p.rows.length+' entregas, '+p.total+' bultos');
+    hrRefreshViews();
   }catch(err){ toast('❌ '+(err.message||err)); }
   if(_hrId===id) renderHR();
 }
@@ -4340,7 +4346,7 @@ function hrDelete(){
   const id = _hrId; if(!id) return;
   dlConfirm('Quitar hoja de ruta','Se borra la hoja de ruta cargada de este remito. ¿Continuar?', async ()=>{
     const r = await gasPost('delHojaRuta', { id:id });
-    if(r && r.ok){ delete _hojas[id]; toast('🗑 Hoja de ruta quitada'); if(_hrId===id) renderHR(); }
+    if(r && r.ok){ delete _hojas[id]; hrHoverOff(); toast('🗑 Hoja de ruta quitada'); if(_hrId===id) renderHR(); hrRefreshViews(); }
     else toast('❌ '+((r&&r.error)||'Error'));
   });
 }
