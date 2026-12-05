@@ -787,7 +787,7 @@ tr.row-warn{background:rgba(138,106,10,.05)}
 // ═══════════════════════════════════════════
 // CONSTANTES
 // ═══════════════════════════════════════════
-const APP_VERSION = '20261204.2000'; // ← generado automáticamente por Claude al crear el archivo (YYYYMMDD.HHMM)
+const APP_VERSION = '20261205.1010'; // ← generado automáticamente por Claude al crear el archivo (YYYYMMDD.HHMM)
 const GAS_URL = 'https://script.google.com/macros/s/AKfycbwAhNnv4KL8J36WQ8wzqXWtXqFhTTJFuweFY2oMtdJVmNoZ_AI3DFGt5MQU8ioH7UYF/exec';
 const DEPOTS  = ['Pico','MDP','Bs As','Rosario'];
 const ROUTE_DEFS = [
@@ -2343,9 +2343,11 @@ let traTemp={};
 function renderImpresorasView(){
   const content = document.getElementById('impresoras-content'); if(!content) return;
   content.innerHTML = `
+    <div class="card" id="diag-card" style="margin-bottom:14px"></div>
     <div class="card" id="printers-card" style="margin-bottom:14px"></div>
     <div class="card" id="qzsign-card" style="margin-bottom:14px"></div>
     <div class="card" id="etqlinks-card" style="margin-bottom:14px"></div>`;
+  renderDiagCard();
   renderPrintersCard();
   loadPrinters().then(renderPrintersCard);   // trae lo último guardado (otras PC pueden haber cambiado cosas)
   renderQzSignCard();
@@ -3898,9 +3900,9 @@ function asn1Time(buf, n){
   if(n.tag===0x17){ y = parseInt(t.slice(0,2)); y += y>=50 ? 1900 : 2000; r = t.slice(2); } else { y = parseInt(t.slice(0,4)); r = t.slice(4); }
   return new Date(Date.UTC(y, parseInt(r.slice(0,2))-1, parseInt(r.slice(2,4)), parseInt(r.slice(4,6)), parseInt(r.slice(6,8))));
 }
-async function testQzSign(){
+async function qzSignCheck(){   // -> {ok:boolean, msg}
   const cert = (localStorage.getItem('dl_qz_cert')||'').trim(), key = (localStorage.getItem('dl_qz_key')||'').trim();
-  if(!cert || !key){ toast('❌ Esta PC no tiene firma guardada (pegá el certificado y la clave y guardá)'); return; }
+  if(!cert || !key) return { ok:false, msg:'Esta PC no tiene firma guardada (pegá el certificado y la clave y guardá)' };
   try{
     const der = Uint8Array.from(atob(cert.replace(/-----[^-]+-----/g,'').replace(/\s+/g,'')), c=>c.charCodeAt(0));
     const tbs = asn1Kids(der, asn1(der,0))[0], kids = asn1Kids(der, tbs);
@@ -3911,10 +3913,14 @@ async function testQzSign(){
     const msg = 'prueba-firma-'+Date.now(), sig = Uint8Array.from(atob(await qzSign(msg)), c=>c.charCodeAt(0));
     const ok = await crypto.subtle.verify('RSASSA-PKCS1-v1_5', pub, sig, new TextEncoder().encode(msg));
     const hoy = new Date(), fmt = d=>d.toLocaleDateString('es-AR');
-    if(!ok) toast('❌ La clave privada NO corresponde a este certificado: pegá los dos archivos de la misma carpeta "QZ Tray Demo Cert"');
-    else if(hoy < desde || hoy > hasta) toast('❌ El certificado no está vigente (válido del '+fmt(desde)+' al '+fmt(hasta)+')');
-    else toast('✅ Firma correcta: el navegador firma bien y el certificado vale hasta '+fmt(hasta)+'. Si QZ sigue pidiendo Allow, QZ no confía en este certificado: mirá "Ver qué ve QZ"');
-  }catch(err){ toast('❌ No se pudo probar la firma: '+((err&&err.message)||err)); }
+    if(!ok) return { ok:false, msg:'La clave privada NO corresponde a este certificado: pegá los dos archivos de la misma carpeta' };
+    if(hoy < desde || hoy > hasta) return { ok:false, msg:'El certificado no está vigente (válido del '+fmt(desde)+' al '+fmt(hasta)+')' };
+    return { ok:true, msg:'Firma correcta; el certificado vale hasta '+fmt(hasta) };
+  }catch(err){ return { ok:false, msg:'No se pudo probar la firma: '+((err&&err.message)||err) }; }
+}
+async function testQzSign(){
+  const r = await qzSignCheck();
+  toast(r.ok ? '✅ '+r.msg+'. Si QZ sigue pidiendo Allow, QZ no confía en este certificado: mirá "Ver qué ve QZ"' : '❌ '+r.msg);
 }
 // Conecta con QZ y muestra con qué certificado se presenta esta PC y qué impresoras ve
 async function testQzConn(){
@@ -3924,6 +3930,74 @@ async function testQzConn(){
     let list = []; try{ const l = await qz.printers.find(); list = Array.isArray(l) ? l : [l]; }catch(e){}
     toast('🔌 QZ '+v+' conectado · firma '+(qzSignActive()?'cargada':'NO cargada')+' · impresoras que ve: '+(list.length?list.join(', '):'ninguna'));
   }catch(err){ toast('❌ QZ: '+((err&&err.message)||err)); }
+}
+// Estado que informa QZ Tray (sin papel, sin conexión, pausada...). Es opcional: si esta versión de QZ no lo trae, se omite.
+async function qzPrinterStatus(names){
+  const res = {};
+  try{
+    if(!qz.printers.startListening || !qz.printers.getStatus || !qz.printers.setPrinterCallbacks) return res;
+    qz.printers.setPrinterCallbacks(e=>{ if(e && e.printerName) res[e.printerName] = { text:String(e.statusText||''), sev:String(e.severity||'') }; });
+    await qz.printers.startListening(names);
+    await qz.printers.getStatus();
+    await new Promise(r=>setTimeout(r,1500));
+    try{ await qz.printers.stopListening(); }catch(e){}
+  }catch(e){ console.warn('[QZ estado]', e); }
+  return res;
+}
+const DIAG_COL = { ok:'#166534', warn:'#b45309', err:'#991B1B', info:'#6b7280' }, DIAG_ICO = { ok:'✅', warn:'⚠️', err:'❌', info:'➖' };
+function diagRow(kind, titulo, detalle, hacer){
+  return `<div style="padding:8px 0;border-top:1px solid var(--border)"><div style="font-weight:800;color:${DIAG_COL[kind]}">${DIAG_ICO[kind]} ${titulo}</div>${detalle?`<div style="font-size:.78rem;color:var(--text2);margin-top:2px">${detalle}</div>`:''}${hacer?`<div style="font-size:.76rem;color:#b45309;margin-top:2px">👉 ${hacer}</div>`:''}</div>`;
+}
+function renderDiagCard(){
+  const host = document.getElementById('diag-card'); if(!host) return;
+  host.innerHTML = `<div style="font-size:.78rem;font-weight:700;color:var(--text2);margin-bottom:4px;text-transform:uppercase;letter-spacing:.4px">🩺 Diagnóstico de esta PC</div>
+    <div style="font-size:.78rem;color:var(--text3);margin-bottom:10px">Revisa el servidor, la firma, QZ Tray y las impresoras que ve <b>esta</b> PC, y dice qué hacer si algo falla. Si el cartel de QZ aparece, aceptalo.</div>
+    <button class="btn bs" id="diag-btn" onclick="runDiag()">🩺 Revisar esta PC</button>
+    <div id="diag-out" style="margin-top:10px"></div>`;
+}
+async function runDiag(){
+  const out = document.getElementById('diag-out'), btn = document.getElementById('diag-btn'); if(!out) return;
+  btn.disabled = true; btn.textContent = 'Revisando...';
+  const rows = [], show = ()=>{ out.innerHTML = rows.join(''); };
+  try{
+    // 1) servidor
+    try{ const g = await gasPost('getPrinters'); if(g && g.ok) rows.push(diagRow('ok','Servidor','Responde bien (Apps Script).')); else throw new Error((g&&g.error)||'sin respuesta'); }
+    catch(e){ rows.push(diagRow('err','Servidor','No responde: '+((e&&e.message)||e),'Revisá internet y que el Apps Script esté publicado como Nueva versión.')); }
+    show();
+    // 2) firma
+    const sg = await qzSignCheck();
+    rows.push(sg.ok ? diagRow('ok','Firma de QZ', sg.msg) : diagRow('warn','Firma de QZ', sg.msg, 'Sin firma, QZ pide Allow en cada conexión. Cargala en la tarjeta "Firma de QZ Tray" de más abajo.'));
+    show();
+    // 3) QZ Tray
+    let qzOk = false, ver = '';
+    try{ await qzConnect(); ver = await qz.api.getVersion(); qzOk = true; rows.push(diagRow('ok','QZ Tray','Conectado (versión '+ver+').')); }
+    catch(e){ rows.push(diagRow('err','QZ Tray','No se pudo conectar: '+((e&&e.message)||e),'Abrí QZ Tray (ícono junto al reloj; si no está, instalalo desde qz.io) y aceptá el cartel con Allow si aparece.')); }
+    show();
+    // 4) impresoras
+    if(qzOk){
+      let locales = []; try{ const l = await qz.printers.find(); locales = Array.isArray(l) ? l : [l]; }catch(e){}
+      rows.push(diagRow(locales.length?'info':'warn','Impresoras de esta PC', locales.length ? 'Windows le informa a QZ: '+locales.map(rEsc).join(' · ') : 'QZ no ve ninguna impresora.', locales.length ? '' : 'Instalá la impresora en Windows y reiniciá QZ Tray.'));
+      const confs = [];
+      DEPOTS.forEach(d=>{ if(_printers[d]) confs.push([d,'Rótulos',_printers[d]]); if(_printers[d+'|et']) confs.push([d,'Etiquetas',_printers[d+'|et']]); });
+      const propias = confs.filter(c=>locales.indexOf(c[2])>=0);
+      const st = propias.length ? await qzPrinterStatus(propias.map(c=>c[2])) : {};
+      confs.forEach(c=>{
+        if(locales.indexOf(c[2])<0){ rows.push(diagRow('info', c[0]+' · '+c[1]+' «'+rEsc(c[2])+'»', 'No está en esta PC. Es normal si pertenece a otra sucursal: se imprime por la cola desde esa PC.')); return; }
+        const e = st[c[2]], txt = e ? e.text : '', sev = e ? e.sev.toUpperCase() : '';
+        const bad = e && !/^(OK|READY|IDLE|)$/i.test(txt) && /(FATAL|ERROR)/.test(sev);
+        const warn = e && !/^(OK|READY|IDLE|)$/i.test(txt) && !bad;
+        rows.push(bad ? diagRow('err', c[0]+' · '+c[1]+' «'+rEsc(c[2])+'»', 'Estado: '+rEsc(txt), 'Mirá papel, tapa y cinta de la impresora, y que esté encendida y sin pausa.')
+          : warn ? diagRow('warn', c[0]+' · '+c[1]+' «'+rEsc(c[2])+'»', 'Estado: '+rEsc(txt))
+          : diagRow('ok', c[0]+' · '+c[1]+' «'+rEsc(c[2])+'»', e ? 'Lista (QZ informa: '+rEsc(txt||'OK')+').' : 'La ve esta PC (QZ no informó estado).'));
+      });
+      if(!confs.length) rows.push(diagRow('warn','Impresoras configuradas','Todavía no hay ningún nombre de impresora cargado.','Cargalos arriba, en "Impresoras de rótulos y etiquetas".'));
+    }
+    show();
+    // 5) esta PC
+    let modo = 'ambos'; try{ modo = localStorage.getItem('dl_pq_modo')||'ambos'; }catch(e){}
+    rows.push(diagRow(pcName()?'info':'warn','Esta PC', 'Nombre: '+(pcName()?rEsc(pcName()):'(sin nombre)')+' · atiende: '+rEsc(PQ_MODO[modo]||modo), pcName()?'':'Ponele un nombre para verla identificada en el estado de conexión.'));
+  }catch(e){ rows.push(diagRow('err','Diagnóstico','Falló: '+((e&&e.message)||e))); }
+  show(); btn.disabled = false; btn.textContent = '🩺 Revisar de nuevo';
 }
 function renderQzSignCard(){
   const host = document.getElementById('qzsign-card'); if(!host) return;
