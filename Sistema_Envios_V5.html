@@ -787,7 +787,7 @@ tr.row-warn{background:rgba(138,106,10,.05)}
 // ═══════════════════════════════════════════
 // CONSTANTES
 // ═══════════════════════════════════════════
-const APP_VERSION = '20261205.1130'; // ← generado automáticamente por Claude al crear el archivo (YYYYMMDD.HHMM)
+const APP_VERSION = '20261205.1215'; // ← generado automáticamente por Claude al crear el archivo (YYYYMMDD.HHMM)
 const GAS_URL = 'https://script.google.com/macros/s/AKfycbwAhNnv4KL8J36WQ8wzqXWtXqFhTTJFuweFY2oMtdJVmNoZ_AI3DFGt5MQU8ioH7UYF/exec';
 const DEPOTS  = ['Pico','MDP','Bs As','Rosario'];
 const ROUTE_DEFS = [
@@ -1738,7 +1738,7 @@ function renderEnvios(){
   document.getElementById('th-acciones3').style.display=isAdmin?'':'none';
   const esSistema=(e)=>e.creadoPor==='sistema-remitos';
   const badgeSistema=`<span class="badge-sistema" title="Cargado automáticamente por el sistema de remitos">🤖 Auto</span>`;
-  const remitoCell=(e)=>isAdmin?`<td class="mono" style="color:var(--blue-md);font-weight:600;padding:4px 10px">${esSistema(e)?badgeSistema+' ':''}<input class="remito-edit" ${_hojas[e.id]?hrHov(e):''} value="${e.remito}" data-orig="${e.remito}" onblur="editRemito('${e.id}',this)" onkeydown="if(event.key==='Enter')this.blur();if(event.key==='Escape'){this.value=this.dataset.orig;this.blur()}" title="Enter/Esc"/> <span class="remito-print" onclick="openPrint('${e.id}')" title="Imprimir rótulo"><span class="pi">🖨</span></span>${hrIcon(e)}</td>`:`<td class="mono" style="color:var(--blue-md);font-weight:600">${esSistema(e)?badgeSistema+' ':''}${remLink(e)}</td>`;
+  const remitoCell=(e)=>isAdmin?`<td class="mono" style="color:var(--blue-md);font-weight:600;padding:4px 10px">${esSistema(e)?badgeSistema+' ':''}<input class="remito-edit" ${_hojas[e.id]?hrHov(e):''} value="${e.remito}" data-orig="${e.remito}" onblur="editRemito('${e.id}',this)" onkeydown="if(event.key==='Enter')this.blur();if(event.key==='Escape'){this.value=this.dataset.orig;this.blur()}" title="Enter/Esc"/> ${e.estado==='recibido'?'':`<span class="remito-print" onclick="openPrint('${e.id}')" title="Imprimir rótulo"><span class="pi">🖨</span></span>`}${hrIcon(e)}</td>`:`<td class="mono" style="color:var(--blue-md);font-weight:600">${esSistema(e)?badgeSistema+' ':''}${remLink(e)}</td>`;
 
   // (edición via modal ✏️ — ver openEdicion())
 
@@ -3154,7 +3154,7 @@ const BRANCHES = {
 const QZ_SRC = 'https://cdn.jsdelivr.net/npm/qz-tray@2.2.5/qz-tray.js';
 
 function remLink(e){
-  if(!currentUser || currentUser.role==='readonly') return (_hojas[e.id]?`<span ${hrHov(e)}>${rEsc(e.remito)}</span>`:rEsc(e.remito))+(_hojas[e.id]?hrIcon(e):'');
+  if(!currentUser || currentUser.role==='readonly' || e.estado==='recibido') return (_hojas[e.id]?`<span ${hrHov(e)}>${rEsc(e.remito)}</span>`:rEsc(e.remito))+(_hojas[e.id]?hrIcon(e):'');
   return `<span class="remito-print" ${_hojas[e.id]?hrHov(e):''} onclick="openPrint('${e.id}')" title="Imprimir rótulo">${rEsc(e.remito)}<span class="pi">🖨</span></span>${hrIcon(e)}`;
 }
 function rEsc(s){ return String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
@@ -3451,6 +3451,7 @@ function etqDestHint(){
 function openPrint(id){
   if(!currentUser || currentUser.role==='readonly'){ toast('Sin permiso para imprimir'); return; }
   const e = envios.find(x=>x.id===id); if(!e) return;
+  if(e.estado==='recibido'){ toast('Este envío ya fue recibido: no se puede imprimir el rótulo'); return; }
   _prId = id;
   const base = rotuloPayload(e, {});
   document.getElementById('pr-info').innerHTML = `<b class="mono">${rEsc(e.remito)}</b> · ${rEsc(e.origen)} → ${rEsc(e.destino)} · ${rEsc(e.tipo||'—')}`;
@@ -4210,6 +4211,7 @@ function hrHoverMove(ev){
 function hrHoverOff(){ const pop = document.getElementById('hr-pop'); if(pop) pop.style.display='none'; }
 function hrIcon(e){
   const has = !!_hojas[e.id];
+  if(!has && e.estado==='recibido') return '';   // recibido y sin hoja: no se puede cargar
   return `<span class="pi" ${has?hrHov(e):''} onclick="event.stopPropagation();openHR('${e.id}')" title="${has?'Ver la hoja de ruta de este remito':'Subir la hoja de ruta de este remito'}" style="cursor:pointer;margin-left:5px;opacity:${has?1:.35}">📋</span>`;
 }
 // Recibe items [{s,x,y}] (y hacia abajo) de la página y devuelve la hoja de ruta
@@ -4287,7 +4289,7 @@ async function openHR(id){
   hrHoverOff();
   const e = envios.find(x=>x.id===id); if(!e) return;
   _hrId = id;
-  const canEdit = currentUser.role!=='readonly';
+  const canEdit = currentUser.role!=='readonly' && e.estado!=='recibido';
   document.getElementById('hr-info').innerHTML = `<b class="mono">${rEsc(e.remito)}</b> · ${rEsc(e.origen)} → ${rEsc(e.destino)} · ${rEsc(e.transporte||'—')}`;
   document.getElementById('hr-up').style.display = canEdit ? '' : 'none';
   document.getElementById('hr-del').style.display = 'none';
@@ -4300,9 +4302,9 @@ function closeHR(){ document.getElementById('mo-hr').classList.remove('open'); _
 function renderHR(){
   const e = envios.find(x=>x.id===_hrId); if(!e) return;
   const h = _hojas[_hrId], body = document.getElementById('hr-body');
-  const canEdit = currentUser.role!=='readonly';
+  const canEdit = currentUser.role!=='readonly' && e.estado!=='recibido';
   document.getElementById('hr-del').style.display = (h && canEdit) ? '' : 'none';
-  if(!h || !h.d){ body.innerHTML = '<div style="padding:18px;text-align:center;color:var(--text3);font-size:.88rem">Este remito todavía no tiene hoja de ruta cargada.'+(canEdit?'<br>Subí el PDF de Central de Pedidos con el botón de abajo.':'')+'</div>'; return; }
+  if(!h || !h.d){ body.innerHTML = '<div style="padding:18px;text-align:center;color:var(--text3);font-size:.88rem">Este remito no tiene hoja de ruta cargada.'+(canEdit?'<br>Subí el PDF de Central de Pedidos con el botón de abajo.':'')+'</div>'; return; }
   const d = h.d, rows = d.r || [];
   const chip = (k,v)=> v ? `<span style="display:inline-block;background:#EEF3FF;border-radius:8px;padding:3px 9px;font-size:.76rem;margin:0 6px 6px 0"><span style="color:var(--text3)">${k}</span> <b>${rEsc(v)}</b></span>` : '';
   const pal = /pallet|caj[oó]n/i.test(String(e.modalidad||'')), nEnv = normCant(e.cantidad);
@@ -4319,6 +4321,7 @@ function renderHR(){
 async function hrUpload(inp){
   const file = inp.files && inp.files[0]; inp.value = '';
   if(!file || !_hrId) return;
+  { const _e = envios.find(x=>x.id===_hrId); if(_e && _e.estado==='recibido'){ toast('Este envío ya fue recibido: no se puede cargar la hoja de ruta'); return; } }
   const id = _hrId;
   document.getElementById('hr-body').innerHTML = '<div style="padding:18px;text-align:center;color:var(--text3)">Leyendo la hoja de ruta...</div>';
   try{
