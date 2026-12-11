@@ -680,8 +680,8 @@ tr.row-warn{background:rgba(138,106,10,.05)}
         <option value="qz">Directo desde esta PC (QZ de esta PC)</option></select></div>
     <div id="et-dest" style="font-size:.78rem;color:var(--text3);margin-bottom:6px"></div>
     <div id="et-warn" style="font-size:.78rem;color:var(--alert);font-weight:700;min-height:1em;margin-bottom:6px"></div>
-    <div style="width:100%;height:270px;overflow:hidden;border:1.5px solid var(--border);border-radius:12px;background:#f7f9fc;display:flex;justify-content:center;align-items:center">
-      <iframe id="et-frame" style="width:208px;height:167px;border:0;background:#fff;transform:scale(1.5);pointer-events:none"></iframe>
+    <div id="et-box" style="width:100%;height:270px;overflow:hidden;border:1.5px solid var(--border);border-radius:12px;background:#f7f9fc;display:flex;justify-content:center;align-items:center">
+      <iframe id="et-frame" scrolling="no" style="width:208px;height:167px;border:0;background:#fff;transform:scale(1.5);flex:none;pointer-events:none"></iframe>
     </div>
     <div class="mf">
       <button class="btn bg" onclick="closeEtq()">Cancelar</button>
@@ -787,7 +787,7 @@ tr.row-warn{background:rgba(138,106,10,.05)}
 // ═══════════════════════════════════════════
 // CONSTANTES
 // ═══════════════════════════════════════════
-const APP_VERSION = '20261205.1230'; // ← generado automáticamente por Claude al crear el archivo (YYYYMMDD.HHMM)
+const APP_VERSION = '20261211.1045'; // ← generado automáticamente por Claude al crear el archivo (YYYYMMDD.HHMM)
 const GAS_URL = 'https://script.google.com/macros/s/AKfycbwAhNnv4KL8J36WQ8wzqXWtXqFhTTJFuweFY2oMtdJVmNoZ_AI3DFGt5MQU8ioH7UYF/exec';
 const DEPOTS  = ['Pico','MDP','Bs As','Rosario'];
 const ROUTE_DEFS = [
@@ -3016,8 +3016,9 @@ function _tvTick(){
 function openTVMode(){
   document.getElementById('tv-overlay').style.display='block';
   renderTV();
+  loadHojas().then(()=>{ if(_tvTimer) renderTV(); });   // trae las hojas de ruta para el pasar-el-mouse
   _tvTick();
-  _tvTimer = setInterval(renderTV, 30000);
+  _tvTimer = setInterval(()=>{ renderTV(); loadHojas().then(()=>{ if(_tvTimer) renderTV(); }); }, 30000);
   _tvClockTimer = setInterval(_tvTick, 1000);
   // Bloquear selección de texto completamente
   const ov = document.getElementById('tv-overlay');
@@ -3032,6 +3033,7 @@ function closeTVMode(){
 }
 
 function renderTV(){
+  try{ hrHoverOff(); }catch(e){}
   const pending = envios.filter(e=>e.estado==='pendiente');
   const ST = {
     alert:{bg:'#FFD6DD',fg:'#C23B52',lbl:'Alerta'},
@@ -3075,7 +3077,7 @@ function renderTV(){
       return `<div class="tv-row">
         <span><span class="tv-chip" style="background:${st.bg};color:${st.fg};font-family:'JetBrains Mono',monospace;font-size:1.05rem;font-weight:700">${fmtH(hrs)}</span></span>
         <span><span class="tv-chip" style="background:#E8F0FF;color:#2d55b0;font-size:.9rem">${e.origen}</span></span>
-        <span style="font-family:'JetBrains Mono',monospace;font-size:.95rem;font-weight:500">${e.remito}</span>
+        <span ${_hojas[e.id]?hrHov(e):''} style="font-family:'JetBrains Mono',monospace;font-size:.95rem;font-weight:500${_hojas[e.id]?';cursor:help;text-decoration:underline dotted #8791A3;text-underline-offset:4px':''}">${e.remito}${_hojas[e.id]?' <span style="font-size:.85rem">📋</span>':''}</span>
         <span style="color:#5A6478;font-size:.95rem">${bulto}</span>
         <span style="color:#5A6478;font-size:.9rem">${e.transporte||'—'}</span>
         <span style="color:#8791A3;font-size:.85rem">${estTxt}</span>
@@ -3089,7 +3091,7 @@ function renderTV(){
         ${ultimos.length ? ultimos.map(e=>`<div style="display:flex;gap:16px;align-items:center;padding:9px 0;border-bottom:1px solid #E8ECF3;font-size:.95rem">
           <span style="color:#1F8A60;font-weight:600;white-space:nowrap">${fmtDT(e.fechaLlegada)}</span>
           <span class="tv-chip" style="background:#E8F0FF;color:#2d55b0;font-size:.85rem">${e.origen}</span>
-          <span style="font-family:'JetBrains Mono',monospace;color:#5A6478">${e.remito}</span></div>`).join('')
+          <span ${_hojas[e.id]?hrHov(e):''} style="font-family:'JetBrains Mono',monospace;color:#5A6478${_hojas[e.id]?';cursor:help;text-decoration:underline dotted #8791A3;text-underline-offset:4px':''}">${e.remito}${_hojas[e.id]?' <span style="font-size:.85rem">📋</span>':''}</span></div>`).join('')
           : '<div style="color:#8791A3;font-size:.9rem;padding:10px 0">Sin recepciones registradas</div>'}
       </div>`;
 
@@ -3825,12 +3827,21 @@ function etqValues(){
          cant: Math.max(1, parseInt(document.getElementById('et-cant').value)||1) }
   };
 }
+function etqFitPreview(){
+  const box = document.getElementById('et-box'), fr = document.getElementById('et-frame'); if(!box || !fr) return;
+  const w = box.clientWidth - 16, h = box.clientHeight - 16;
+  const sc = Math.max(.5, Math.min(1.5, w/208, h/167));
+  fr.style.transform = 'scale('+sc.toFixed(3)+')';
+}
+window.addEventListener('resize', ()=>{ try{ etqFitPreview(); }catch(e){} });
 function etqPreview(){
   etqDestHint();
   const v = etqValues();
   const warn = document.getElementById('et-warn');
   if(!v.p.code){ document.getElementById('et-frame').srcdoc = ''; warn.textContent=''; return; }
-  document.getElementById('et-frame').srcdoc = etqDoc(v.p, 1);
+  // Vista previa: sin márgenes ni barras de scroll, y escalada para que entre siempre en el recuadro (sin importar el tamaño de la ventana)
+  document.getElementById('et-frame').srcdoc = etqDoc(v.p, 1).replace('<style>','<style>html,body{margin:0!important;padding:0;overflow:hidden!important}');
+  etqFitPreview();
   const L = etqLayout(v.p.code);
   warn.textContent = L.N < 16 ? '⚠ Código muy largo: las barras salen muy finas (1 punto) y pueden no leerse. Probá con el lector; si no lee, usá un código más corto (hasta ~22 caracteres con letras).' : '';
 }
@@ -4065,17 +4076,24 @@ const ETQ_PUB_NAMES = { pico:'Pico', mdp:'MDP', bsas:'Bs As', rosario:'Rosario' 
           <input id="ep-copias" type="number" inputmode="numeric" min="1" max="100" value="1" style="width:100%;padding:14px;border:2px solid #E8ECF3;border-radius:14px;font-size:1.15rem;box-sizing:border-box"/></div>
       </div>
       <div id="ep-warn" style="font-size:.8rem;color:#C23B52;font-weight:700;min-height:1.1em;margin-bottom:8px"></div>
-      <div style="height:290px;overflow:hidden;border:2px solid #E8ECF3;border-radius:14px;background:#F7F9FC;display:flex;justify-content:center;align-items:center;margin-bottom:14px">
-        <iframe id="ep-frame" style="width:208px;height:167px;border:0;background:#fff;transform:scale(1.5);pointer-events:none"></iframe></div>
+      <div id="ep-box" style="height:290px;overflow:hidden;border:2px solid #E8ECF3;border-radius:14px;background:#F7F9FC;display:flex;justify-content:center;align-items:center;margin-bottom:14px">
+        <iframe id="ep-frame" scrolling="no" style="width:208px;height:167px;border:0;background:#fff;transform:scale(1.5);flex:none;pointer-events:none"></iframe></div>
       <button id="ep-ok" style="width:100%;padding:16px;border:0;border-radius:999px;background:#1a3c78;color:#fff;font-size:1.1rem;font-weight:800">🏷️ Imprimir</button>
       <div id="ep-msg" style="margin-top:14px;font-size:.95rem;font-weight:700;text-align:center;min-height:1.3em"></div></div>`;
     document.body.appendChild(box);
     const $ = id=>document.getElementById(id);
     const vals = ()=>({ code:etqClean($('ep-code').value||'').trim(), cant:Math.max(1,parseInt($('ep-cant').value)||1), copias:Math.max(1,Math.min(100,parseInt($('ep-copias').value)||1)) });
+    const fit = ()=>{   // la vista previa se achica para entrar siempre en el recuadro, sea cual sea el tamaño de la ventana
+      const b = $('ep-box'), fr = $('ep-frame'); if(!b || !fr) return;
+      const sc = Math.max(.5, Math.min(1.5, (b.clientWidth-16)/208, (b.clientHeight-16)/167));
+      fr.style.transform = 'scale('+sc.toFixed(3)+')';
+    };
+    window.addEventListener('resize', fit); setTimeout(fit, 0);
     const prev = ()=>{
       const v = vals();
       if(!v.code){ $('ep-frame').srcdoc=''; $('ep-warn').textContent=''; return; }
-      $('ep-frame').srcdoc = etqDoc({ ini:ETQ_INI[depot]||'?', code:v.code, cant:v.cant }, 1);
+      $('ep-frame').srcdoc = etqDoc({ ini:ETQ_INI[depot]||'?', code:v.code, cant:v.cant }, 1).replace('<style>','<style>html,body{margin:0!important;padding:0;overflow:hidden!important}');
+      fit();
       $('ep-warn').textContent = etqLayout(v.code).N<16 ? '⚠ Código largo: las barras salen muy finas y pueden no leerse.' : '';
     };
     ['ep-code','ep-cant'].forEach(id=>$(id).addEventListener('input', ()=>{ if(id==='ep-code') $(id).value=etqClean($(id).value); prev(); }));
@@ -4195,13 +4213,16 @@ function hrHover(ev,id){
   const d = h.d, rows = d.r||[];
   let pop = document.getElementById('hr-pop');
   if(!pop){ pop = document.createElement('div'); pop.id='hr-pop';
-    pop.style.cssText='position:fixed;z-index:9000;background:#fff;border:1.5px solid var(--border);border-radius:12px;box-shadow:0 10px 32px rgba(0,0,0,.22);padding:10px 12px;max-width:480px;font-size:.78rem;pointer-events:none';
+    pop.style.cssText='position:fixed;z-index:9500;background:#fff;border:1.5px solid var(--border);border-radius:12px;box-shadow:0 10px 32px rgba(0,0,0,.22);padding:10px 12px;max-width:480px;font-size:.78rem;pointer-events:none';
     document.body.appendChild(pop); }
   pop.innerHTML = `<div style="font-weight:800;margin-bottom:6px">📋 Hoja de ruta ${rEsc(d.hr||'')}${d.t?' · '+rEsc(d.t):''}${d.s?' · '+rEsc(d.s):''}</div>
     <table style="border-collapse:collapse;width:100%"><thead><tr style="text-align:left;color:#6b7280;font-size:.66rem;text-transform:uppercase"><th style="padding:2px 6px">Cliente</th><th style="padding:2px 6px">Remito(s)</th><th style="padding:2px 6px;text-align:center">Bultos</th></tr></thead>
     <tbody>${rows.slice(0,15).map(r=>`<tr style="border-top:1px solid #eef0f4"><td style="padding:3px 6px;font-weight:700">${rEsc(r[1])}</td><td style="padding:3px 6px;white-space:nowrap" class="mono">${String(r[2]||'').split(',').map(x=>rEsc(x.replace('-',' - '))).join('<br>')}</td><td style="padding:3px 6px;text-align:center;font-weight:800">${rEsc(r[3])}</td></tr>`).join('')}</tbody></table>
     ${rows.length>15?`<div style="color:#6b7280;margin-top:4px">… y ${rows.length-15} más (clic en 📋 para ver todo)</div>`:''}
     <div style="text-align:right;font-weight:800;margin-top:5px">Total bultos: ${rEsc(d.n)}</div>`;
+  const tvOn = (document.getElementById('tv-overlay')||{style:{}}).style.display==='block';
+  pop.style.fontSize = tvOn ? '1.05rem' : '.78rem';     // en el TV se lee desde lejos
+  pop.style.maxWidth = tvOn ? '760px' : '480px';
   pop.style.display = 'block';
   hrHoverMove(ev);
 }
@@ -4210,7 +4231,7 @@ function hrHoverMove(ev){
   const pw = pop.offsetWidth, ph = pop.offsetHeight;
   let x = ev.clientX + 16, y = ev.clientY + 14;
   if(x + pw > window.innerWidth - 8) x = Math.max(8, ev.clientX - pw - 16);
-  if(y + ph > window.innerHeight - 8) y = Math.max(8, window.innerHeight - ph - 8);
+  if(y + ph > window.innerHeight - 8) y = Math.max(8, Math.min(ev.clientY - ph - 14, window.innerHeight - ph - 8));   // si no entra abajo, va arriba del cursor y no tapa la fila
   pop.style.left = x+'px'; pop.style.top = y+'px';
 }
 function hrHoverOff(){ const pop = document.getElementById('hr-pop'); if(pop) pop.style.display='none'; }
