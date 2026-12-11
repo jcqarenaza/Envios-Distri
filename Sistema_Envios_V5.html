@@ -787,7 +787,7 @@ tr.row-warn{background:rgba(138,106,10,.05)}
 // ═══════════════════════════════════════════
 // CONSTANTES
 // ═══════════════════════════════════════════
-const APP_VERSION = '20261211.1045'; // ← generado automáticamente por Claude al crear el archivo (YYYYMMDD.HHMM)
+const APP_VERSION = '20261211.1100'; // ← generado automáticamente por Claude al crear el archivo (YYYYMMDD.HHMM)
 const GAS_URL = 'https://script.google.com/macros/s/AKfycbwAhNnv4KL8J36WQ8wzqXWtXqFhTTJFuweFY2oMtdJVmNoZ_AI3DFGt5MQU8ioH7UYF/exec';
 const DEPOTS  = ['Pico','MDP','Bs As','Rosario'];
 const ROUTE_DEFS = [
@@ -3585,14 +3585,15 @@ function renderPrintersCard(){
   const host = document.getElementById('printers-card'); if(!host) return;
   host.innerHTML = `
     <div style="font-size:.78rem;font-weight:700;color:var(--text2);margin-bottom:4px;text-transform:uppercase;letter-spacing:.4px">🖨️ Impresoras de rótulos y etiquetas</div>
-    <div style="font-size:.78rem;color:var(--text3);margin-bottom:10px">Nombre exacto de la impresora en Windows, tal como figura en la PC de cada depósito (150 x 110 mm).</div>
+    <div style="font-size:.78rem;color:var(--text3);margin-bottom:10px">Nombre exacto de la impresora en Windows, tal como figura en la PC de cada depósito. Cada depósito tiene una impresora para <b>rótulos</b> y otra para <b>etiquetas</b>.</div>
     <datalist id="qz-printers"></datalist>
     <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px">
       ${DEPOTS.map((d,i)=>`<div><label style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:.72rem;font-weight:700;color:var(--text2);margin-bottom:3px">${d} <span id="pst-${i}"></span></label>
-        <div style="display:flex;gap:6px"><input type="text" id="pc-${i}" oninput="updatePrinterStatus()" list="qz-printers" value="${rEsc(_printers[d]||'')}" placeholder="Nombre de la impresora" style="flex:1;min-width:0;padding:8px 11px;border:1.5px solid var(--border);border-radius:8px;font-size:.85rem;font-family:inherit;outline:none"/>
+        <div style="font-size:.68rem;font-weight:800;color:var(--text2);text-transform:uppercase;letter-spacing:.3px;margin:0 0 3px">📦 Rótulos <span style="font-weight:600;color:var(--text3);text-transform:none">· 150 x 110 mm</span></div>
+        <div style="display:flex;gap:6px"><input type="text" id="pc-${i}" oninput="updatePrinterStatus()" list="qz-printers" value="${rEsc(_printers[d]||'')}" placeholder="Impresora de rótulos" style="flex:1;min-width:0;padding:8px 11px;border:1.5px solid var(--border);border-radius:8px;font-size:.85rem;font-family:inherit;outline:none"/>
         <button class="btn bg" onclick="testPrinter('${d}')" title="Imprime un rótulo de prueba desde ESTA PC con QZ">Probar</button></div>
         <div id="pcr-${i}" style="font-size:.7rem;color:var(--text3);margin-top:3px"></div>
-        <div style="font-size:.68rem;font-weight:700;color:var(--text3);margin:6px 0 3px">Etiquetas 55 x 44</div>
+        <div style="font-size:.68rem;font-weight:800;color:var(--text2);text-transform:uppercase;letter-spacing:.3px;margin:8px 0 3px">🏷️ Etiquetas <span style="font-weight:600;color:var(--text3);text-transform:none">· 55 x 44 mm</span></div>
         <div style="display:flex;gap:6px"><input type="text" id="pe-${i}" oninput="updatePrinterStatus()" list="qz-printers" value="${rEsc(_printers[d+'|et']||'')}" placeholder="Impresora de etiquetas" style="flex:1;min-width:0;padding:8px 11px;border:1.5px solid var(--border);border-radius:8px;font-size:.85rem;font-family:inherit;outline:none"/>
         <button class="btn bg" onclick="testEtq('${d}')" title="Imprime una etiqueta de prueba desde ESTA PC con QZ">Probar</button></div>
         <div id="pce-${i}" style="font-size:.7rem;color:var(--text3);margin-top:3px"></div></div>`).join('')}
