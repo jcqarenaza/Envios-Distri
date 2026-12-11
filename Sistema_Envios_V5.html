@@ -354,6 +354,8 @@ tr.row-warn{background:rgba(138,106,10,.05)}
 
 /* Modales de impresión: se pueden deslizar y el botón queda siempre a la vista */
 #mo-etq .modal,#mo-print .modal{max-height:94vh;overflow-y:auto}
+.hr-scroll::-webkit-scrollbar{width:8px}.hr-scroll::-webkit-scrollbar-track{background:transparent}.hr-scroll::-webkit-scrollbar-thumb{background:#cdd3df;border-radius:8px}.hr-scroll::-webkit-scrollbar-button{display:none;height:0}
+.hr-scroll{scrollbar-width:thin;scrollbar-color:#cdd3df transparent}
 #mo-etq .mf,#mo-print .mf{position:sticky;bottom:-1px;background:#fff;padding-top:12px;margin-top:8px;z-index:2}
 </style>
 </head>
@@ -692,11 +694,13 @@ tr.row-warn{background:rgba(138,106,10,.05)}
 
 <!-- MODAL HOJA DE RUTA -->
 <div class="mo" id="mo-hr" style="z-index:500">
-  <div class="modal" style="width:760px;max-width:96vw;max-height:92vh;overflow:auto">
+  <div class="modal" style="width:760px;max-width:96vw;max-height:92vh;padding:0;overflow:hidden;display:flex;flex-direction:column">
+    <div class="hr-scroll" style="flex:1;min-height:0;overflow-y:auto;margin:14px 8px 0 0;padding:10px 14px 4px 24px">
     <div class="confirm-title">📋 Hoja de ruta del remito</div>
     <div id="hr-info" style="font-size:.85rem;margin-bottom:10px"></div>
     <div id="hr-body"></div>
-    <div class="mf" style="position:sticky;bottom:0;background:var(--surface)">
+    </div>
+    <div class="mf" style="flex:none;background:var(--surface);padding:10px 24px 16px;margin:0">
       <button class="btn bg" id="hr-del" onclick="hrDelete()" style="display:none">🗑 Quitar</button>
       <label class="btn bs" id="hr-up" style="cursor:pointer;display:none">📎 Subir hoja de ruta (PDF)<input type="file" id="hr-file" accept="application/pdf,.pdf" style="display:none" onchange="hrUpload(this)"></label>
       <button class="btn bg" onclick="closeHR()">Cerrar</button>
@@ -787,7 +791,7 @@ tr.row-warn{background:rgba(138,106,10,.05)}
 // ═══════════════════════════════════════════
 // CONSTANTES
 // ═══════════════════════════════════════════
-const APP_VERSION = '20261211.1720'; // ← generado automáticamente por Claude al crear el archivo (YYYYMMDD.HHMM)
+const APP_VERSION = '20261211.1935'; // ← generado automáticamente por Claude al crear el archivo (YYYYMMDD.HHMM)
 const GAS_URL = 'https://script.google.com/macros/s/AKfycbwAhNnv4KL8J36WQ8wzqXWtXqFhTTJFuweFY2oMtdJVmNoZ_AI3DFGt5MQU8ioH7UYF/exec';
 const DEPOTS  = ['Pico','MDP','Bs As','Rosario'];
 const ROUTE_DEFS = [
