@@ -787,7 +787,7 @@ tr.row-warn{background:rgba(138,106,10,.05)}
 // ═══════════════════════════════════════════
 // CONSTANTES
 // ═══════════════════════════════════════════
-const APP_VERSION = '20261211.1640'; // ← generado automáticamente por Claude al crear el archivo (YYYYMMDD.HHMM)
+const APP_VERSION = '20261211.1720'; // ← generado automáticamente por Claude al crear el archivo (YYYYMMDD.HHMM)
 const GAS_URL = 'https://script.google.com/macros/s/AKfycbwAhNnv4KL8J36WQ8wzqXWtXqFhTTJFuweFY2oMtdJVmNoZ_AI3DFGt5MQU8ioH7UYF/exec';
 const DEPOTS  = ['Pico','MDP','Bs As','Rosario'];
 const ROUTE_DEFS = [
@@ -3623,7 +3623,7 @@ function renderPrintersCard(){
         <div id="pcr-${i}" style="font-size:.7rem;color:var(--text3);margin-top:3px"></div>
         <div style="font-size:.68rem;font-weight:800;color:var(--text2);text-transform:uppercase;letter-spacing:.3px;margin:8px 0 3px">🏷️ Etiquetas <span style="font-weight:600;color:var(--text3);text-transform:none">· 55 x 44 mm</span></div>
         <div style="display:flex;gap:6px"><input type="text" id="pe-${i}" oninput="updatePrinterStatus()" list="qz-printers" value="${rEsc(_printers[d+'|et']||'')}" placeholder="Impresora de etiquetas" style="flex:1;min-width:0;padding:8px 11px;border:1.5px solid var(--border);border-radius:8px;font-size:.85rem;font-family:inherit;outline:none"/>
-        <button class="btn bg" onclick="testEtq('${d}')" title="Imprime una etiqueta de prueba desde ESTA PC con QZ">Probar</button></div>
+        <button class="btn bg" onclick="testEtq('${d}')" title="Imprime una etiqueta de prueba desde ESTA PC con QZ">Probar</button><button class="btn bg" onclick="calibEtq('${d}')" title="Imprime una etiqueta con regla en mm y marco, para ver qué parte se corta">📏</button></div>
         <div id="pce-${i}" style="font-size:.7rem;color:var(--text3);margin-top:3px"></div></div>`).join('')}
     </div>
     <div style="margin-top:12px"><label style="display:block;font-size:.72rem;font-weight:700;color:var(--text2);margin-bottom:3px">Nombre de esta PC (se guarda solo en esta PC y se muestra arriba cuando esté conectada; ej.: Depósito 1, Oficina)</label>
@@ -3774,7 +3774,24 @@ function etqBarcode(code){
   const w = L.w + L.quiet*2;
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} 1" preserveAspectRatio="none" width="${(w/8).toFixed(3)}mm" height="13.5mm" shape-rendering="crispEdges"><path d="${d}" fill="#000"/></svg>`;
 }
+// Etiqueta de calibración: marco en el borde y regla en mm en los 4 lados. Lo que NO se ve impreso es lo que se está cortando.
+function etqCalibBody(p){
+  let h = '<div style="position:relative;width:55mm;height:44mm;box-sizing:border-box;border:.35mm solid #000;font-family:Arial,Helvetica,sans-serif;color:#000;overflow:hidden">';
+  const t = (x,y,w,hh)=>'<div style="position:absolute;left:'+x+'mm;top:'+y+'mm;width:'+w+'mm;height:'+hh+'mm;background:#000"></div>';
+  const n = (txt,x,y)=>'<div style="position:absolute;left:'+x+'mm;top:'+y+'mm;font-size:5pt;font-weight:700;line-height:1">'+txt+'</div>';
+  for(let x=1;x<55;x++){ const L = x%5===0?3:1.6;
+    h += t(x-.12, 0, .25, L) + t(x-.12, 44-L, .25, L);                      // arriba y abajo
+    if(x%10===0) h += n(x, x-1, 3.3); }                                       // números: mm desde la esquina superior izquierda
+  for(let y=1;y<44;y++){ const L = y%5===0?3:1.6;
+    h += t(0, y-.12, L, .25) + t(55-L, y-.12, L, .25);                       // izquierda y derecha
+    if(y%10===0 && y<=30) h += n(y, 3.4, y-1.1); }
+  h += '<div style="position:absolute;left:0;right:0;top:15mm;text-align:center;font-size:8pt;font-weight:900;line-height:1.25">CALIBRACIÓN<br/>55 x 44 mm</div>';
+  h += '<div style="position:absolute;left:0;right:0;top:24.5mm;text-align:center;font-size:5pt;font-weight:700;line-height:1.3">Reglas en mm desde la esquina de arriba a la izquierda.<br/>Lo que no se ve impreso se está cortando.</div>';
+  h += '<div style="position:absolute;left:0;right:0;top:34mm;text-align:center;font-size:6pt;font-weight:900">'+(p.nota||'')+'</div>';
+  return h + '</div>';
+}
 function etqBody(p){
+  if(p.calib) return etqCalibBody(p);
   const n = p.code.length;
   const ls = n>12 ? 0 : 0.3;                           // mm entre letras
   // achica la letra hasta que el texto entre SIEMPRE en una línea (ancho útil 50 mm)
@@ -3897,6 +3914,19 @@ async function confirmEtq(){
   try{ await etqPrint(v.p, v.depot, v.copies, via); const ec=document.getElementById('et-code'); if(ec){ ec.focus(); ec.select(); } }   // la ventana queda abierta para seguir imprimiendo
   catch(err){ toast('❌ '+(err.message||err)); }
   finally{ btn.disabled=false; btn.textContent='🏷️ Imprimir'; }
+}
+async function calibEtq(depot){
+  const i = DEPOTS.indexOf(depot);
+  const name = (document.getElementById('pe-'+i).value||'').trim();
+  if(!name){ toast('Escribí primero el nombre de la impresora de etiquetas de '+depot); return; }
+  applyOffsetsFromInputs();
+  const saved = _printers[depot+'|et']; _printers[depot+'|et'] = name;
+  try{
+    const nota = 'AJUSTE ACTUAL  X '+(printOff('_etx',depot)||0)+'  Y '+(printOff('_ety',depot)||0);
+    await etqPrintQz(name, { calib:true, code:'', nota:nota, ini:'', cant:1 }, 1, depot);
+    toast('📏 Etiqueta de calibración enviada a '+name+'. Mirá qué números/bordes no se ven.');
+  }catch(err){ toast('❌ '+((err&&err.message)||err)); }
+  finally{ _printers[depot+'|et'] = saved; }
 }
 async function testEtq(depot){
   const i = DEPOTS.indexOf(depot);
