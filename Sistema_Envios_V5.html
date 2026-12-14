@@ -500,7 +500,7 @@ tr.row-warn{background:rgba(138,106,10,.05)}
           <span class="env-sec-badge" id="sec-prep-badge"></span>
         </div>
         <div class="card" style="padding:0;overflow:hidden;border:1.5px solid rgba(245,158,11,0.35)"><div class="tw"><table>
-          <thead><tr><th>Cargado</th><th>Origen</th><th>Destino</th><th>Remito</th><th>Tipo</th><th>Bulto</th><th>Transporte</th><th>Notas</th><th id="th-acciones-prep" style="width:130px"></th></tr></thead>
+          <thead><tr><th>Cargado</th><th>Origen</th><th>Destino</th><th>Remito</th><th>Tipo</th><th>Bulto</th><th>Transporte</th><th>Notas</th><th id="th-acciones-prep" style="width:190px"></th></tr></thead>
           <tbody id="tb-preparados"></tbody>
         </table></div></div>
       </div>
@@ -791,7 +791,7 @@ tr.row-warn{background:rgba(138,106,10,.05)}
 // ═══════════════════════════════════════════
 // CONSTANTES
 // ═══════════════════════════════════════════
-const APP_VERSION = '20261211.1935'; // ← generado automáticamente por Claude al crear el archivo (YYYYMMDD.HHMM)
+const APP_VERSION = '20261214.0930'; // ← generado automáticamente por Claude al crear el archivo (YYYYMMDD.HHMM)
 const GAS_URL = 'https://script.google.com/macros/s/AKfycbwAhNnv4KL8J36WQ8wzqXWtXqFhTTJFuweFY2oMtdJVmNoZ_AI3DFGt5MQU8ioH7UYF/exec';
 const DEPOTS  = ['Pico','MDP','Bs As','Rosario'];
 const ROUTE_DEFS = [
@@ -1720,7 +1720,7 @@ function renderEnvios(){
       const tipoP=(t)=>t?`<span class="chip" style="background:#ede9fe;color:#6d28d9">${t}</span>`:'<span style="color:var(--text3)">—</span>';
       const remitoP=`<td class="mono" style="color:var(--blue-md);font-weight:600">${esSistemaP(e)?badgeSistemaP+' ':''}${remLink(e)}</td>`;
       const cargadoEn=e.fechaCarga||e.creadoEn||e.fecha;
-      return `<tr style="background:rgba(245,158,11,0.04)"><td style="font-size:.78rem;color:#92400e">${fmtDT(cargadoEn)}</td><td><span class="chip">${e.origen}</span></td><td><span class="chip">${e.destino}</span></td>${remitoP}<td>${tipoP(e.tipo)}</td><td>${modBadgeP(e.modalidad,e.cantidad)}</td><td>${e.transporte||'—'}</td>${notaP}<td>${canDespachar?`<button class="btn bsm" style="background:#1a3c78;color:#fff;border:none;padding:5px 12px;border-radius:6px;font-size:.75rem;font-weight:600;cursor:pointer" onclick="despacharEnvio('${e.id}')">🚚 Despachar</button>`:''}</td></tr>`;
+      return `<tr style="background:rgba(245,158,11,0.04)"><td style="font-size:.78rem;color:#92400e">${fmtDT(cargadoEn)}</td><td><span class="chip">${e.origen}</span></td><td><span class="chip">${e.destino}</span></td>${remitoP}<td>${tipoP(e.tipo)}</td><td>${modBadgeP(e.modalidad,e.cantidad)}</td><td>${e.transporte||'—'}</td>${notaP}<td style="white-space:nowrap">${canDespachar?`<button class="btn bsm" style="background:#1a3c78;color:#fff;border:none;padding:5px 12px;border-radius:6px;font-size:.75rem;font-weight:600;cursor:pointer" onclick="despacharEnvio('${e.id}')">🚚 Despachar</button>`:''}${u.role==='admin'?` <button class="btn" style="background:#eef4ff;color:#1a3c78;border:1px solid #c0cee8;padding:4px 8px;border-radius:6px;font-size:.72rem;cursor:pointer" onclick="openEdicion('${e.id}')" title="Editar">✏️</button>`:''}</td></tr>`;
     }).join('');
   }
 
