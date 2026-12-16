@@ -694,7 +694,7 @@ tr.row-warn{background:rgba(138,106,10,.05)}
           <input type="range" id="et-thr" min="60" max="220" value="150" oninput="etqPreview()" style="width:100%"></div>
         <button type="button" class="btn bg" onclick="etqImgRotate()" title="Girar 90°">↻ Girar</button>
       </div>
-      <div style="font-size:.74rem;color:var(--text3);margin-top:6px">La imagen se adapta a 55 x 44 mm sobre fondo blanco. Se imprime desde esta PC (no pasa por la cola); si no hay QZ se abre el diálogo del navegador.</div>
+      <div style="font-size:.74rem;color:var(--text3);margin-top:6px">La imagen se adapta a 55 x 44 mm sobre fondo blanco y se imprime igual que las demás etiquetas (en la impresora de la sucursal).</div>
     </div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px">
       <div id="et-cant-wrap"><div style="font-size:.72rem;font-weight:700;color:var(--text2);text-transform:uppercase;letter-spacing:.4px;margin-bottom:5px">Cantidad del artículo</div>
@@ -817,7 +817,7 @@ tr.row-warn{background:rgba(138,106,10,.05)}
 // ═══════════════════════════════════════════
 // CONSTANTES
 // ═══════════════════════════════════════════
-const APP_VERSION = '20261216.1735'; // ← generado automáticamente por Claude al crear el archivo (YYYYMMDD.HHMM)
+const APP_VERSION = '20261216.1750'; // ← generado automáticamente por Claude al crear el archivo (YYYYMMDD.HHMM)
 const GAS_URL = 'https://script.google.com/macros/s/AKfycbwAhNnv4KL8J36WQ8wzqXWtXqFhTTJFuweFY2oMtdJVmNoZ_AI3DFGt5MQU8ioH7UYF/exec';
 const DEPOTS  = ['Pico','MDP','Bs As','Rosario'];
 const ROUTE_DEFS = [
@@ -3674,7 +3674,7 @@ async function pollPrintQueue(){
         const pl = j.payload || {};
         if(pl.tipo==='etq'){
           if(!etqPrinter) throw new Error('Sin impresora de etiquetas configurada en '+dep);
-          await etqPrintQz(etqPrinter, { ini:pl.ini, code:pl.code, cant:pl.cant }, Math.max(1,Math.min(500,parseInt(pl.copies)||1)), dep);
+          await etqPrintQz(etqPrinter, pl.img ? { img:etqUnpack(pl.img), ini:'', code:'imagen', cant:1 } : { ini:pl.ini, code:pl.code, cant:pl.cant }, Math.max(1,Math.min(500,parseInt(pl.copies)||1)), dep);
         } else {
           if(!printer) throw new Error('Sin impresora de rótulos configurada en '+dep);
           await qzPrint(printer, pl, dep);
@@ -3940,20 +3940,42 @@ async function etqPrintQz(name, p, copies, dep){
 function isMobileDevice(){
   return /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || (navigator.maxTouchPoints>1 && !window.matchMedia('(pointer:fine)').matches);
 }
+// La imagen viaja como bitmap de 1 bit por punto (440 x 352 = ~26 KB en base64) y por POST (por GET no entra en la URL)
+async function etqPack(dataUrl){
+  const im = new Image(); await new Promise((res,rej)=>{ im.onload=res; im.onerror=()=>rej(new Error('No se pudo leer la imagen')); im.src=dataUrl; });
+  const cv=document.createElement('canvas'); cv.width=440; cv.height=352; const cx=cv.getContext('2d'); cx.drawImage(im,0,0);
+  const d=cx.getImageData(0,0,440,352).data, out=new Uint8Array(440*352/8);
+  for(let i=0;i<440*352;i++) if(d[i*4]<128) out[i>>3] |= (0x80>>(i&7));
+  let bin=''; for(let i=0;i<out.length;i+=8192) bin+=String.fromCharCode.apply(null,out.subarray(i,i+8192));
+  return btoa(bin);
+}
+function etqUnpack(b64){
+  const bin=atob(b64), cv=document.createElement('canvas'); cv.width=440; cv.height=352; const cx=cv.getContext('2d');
+  const id=cx.createImageData(440,352), d=id.data;
+  for(let i=0;i<440*352;i++){ const v=(bin.charCodeAt(i>>3)&(0x80>>(i&7)))?0:255; d[i*4]=d[i*4+1]=d[i*4+2]=v; d[i*4+3]=255; }
+  cx.putImageData(id,0,0); return cv.toDataURL('image/png');
+}
+async function gasPostBig(action, extra){
+  const u = currentUser;
+  const res = await fetch(GAS_URL, { method:'POST', redirect:'follow', headers:{'Content-Type':'text/plain;charset=utf-8'}, body: JSON.stringify(Object.assign({ action, usuario:u.id, password:u._pass }, extra)) });
+  const txt = await res.text();
+  try{ return JSON.parse(txt); }catch(e){ return { ok:false, error:'Respuesta no JSON: '+txt.slice(0,100) }; }
+}
 async function etqEnqueue(p, depot, copies){
+  if(p.img){
+    const payload = { tipo:'etq', remito:'imagen', code:'imagen', cant:1, copies:copies, depot:depot, img: await etqPack(p.img) };
+    const r = await gasPostBig('enqueuePrint', { depot:depot, payload:payload });
+    if(!r || !r.ok) throw new Error((r&&r.error)||'No se pudo enviar a la cola');
+    toast('📨 '+copies+' etiqueta(s) con imagen enviada(s) a la impresora de '+depot);
+    return;
+  }
   const payload = { tipo:'etq', remito:p.code, ini:p.ini, code:p.code, cant:p.cant, copies:copies, depot:depot };
   const r = await gasPost('enqueuePrint', { depot:depot, payload:payload });
   if(!r || !r.ok) throw new Error((r&&r.error)||'No se pudo enviar a la cola');
   toast('📨 '+copies+' etiqueta(s) enviada(s) a la impresora de '+depot);
 }
 async function etqPrint(p, depot, copies, via){
-  if(p.img){   // las imágenes no viajan por la cola (es muy pesada): directo desde esta PC
-    if(isMobileDevice() || !qzSignActive() || !_printers[depot+'|et']){ etqBrowserPrint(p, copies); return; }
-    try{ await etqPrintQz(_printers[depot+'|et'], p, copies, depot); toast('🏷️ '+copies+' etiqueta(s) enviada(s) a '+_printers[depot+'|et']); }
-    catch(err){ console.warn('[QZ etiquetas img]', err); toast('⚠ QZ Tray no disponible — uso el diálogo del navegador'); etqBrowserPrint(p, copies); }
-    return;
-  }
-  if(isMobileDevice() || via==='cola' || !qzSignActive()){ await etqEnqueue(p, depot, copies); return; }
+  if(isMobileDevice() || via==='cola' || !qzSignActive()){ await etqEnqueue(p, depot, copies); return; }   // (también las imágenes: van a la cola de la sucursal)
   const name = _printers[depot+'|et'];
   if(!name){ toast('Sin impresora de etiquetas para '+depot+' — uso el diálogo del navegador'); etqBrowserPrint(p, copies); return; }
   try{
@@ -3973,7 +3995,7 @@ function etqSetMode(m){
   document.getElementById('et-code-wrap').style.display = m==='code' ? '' : 'none';
   document.getElementById('et-img-wrap').style.display  = m==='img' ? '' : 'none';
   document.getElementById('et-cant-wrap').style.display = m==='code' ? '' : 'none';
-  document.getElementById('et-via-wrap').style.display  = (m==='img' || isMobileDevice() || !qzSignActive()) ? 'none' : '';
+  document.getElementById('et-via-wrap').style.display  = (isMobileDevice() || !qzSignActive()) ? 'none' : '';
   etqPreview();
 }
 function etqImgLoad(inp){
