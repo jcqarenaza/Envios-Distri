@@ -794,7 +794,7 @@ tr.row-warn{background:rgba(138,106,10,.05)}
 // ═══════════════════════════════════════════
 // CONSTANTES
 // ═══════════════════════════════════════════
-const APP_VERSION = '20261216.1050'; // ← generado automáticamente por Claude al crear el archivo (YYYYMMDD.HHMM)
+const APP_VERSION = '20261216.1610'; // ← generado automáticamente por Claude al crear el archivo (YYYYMMDD.HHMM)
 const GAS_URL = 'https://script.google.com/macros/s/AKfycbwAhNnv4KL8J36WQ8wzqXWtXqFhTTJFuweFY2oMtdJVmNoZ_AI3DFGt5MQU8ioH7UYF/exec';
 const DEPOTS  = ['Pico','MDP','Bs As','Rosario'];
 const ROUTE_DEFS = [
@@ -4347,6 +4347,22 @@ function hrHover(ev,id){
   const tvOn = (document.getElementById('tv-overlay')||{style:{}}).style.display==='block';
   pop.style.fontSize = tvOn ? '1.05rem' : '.78rem';     // en el TV se lee desde lejos
   pop.style.maxWidth = tvOn ? '760px' : '480px';
+  if(tvOn){   // en la tele no se puede hacer clic: se muestran TODAS las filas, repartidas en columnas hasta que entren en pantalla
+    pop.style.display = 'block'; pop.style.visibility = 'hidden';
+    const tbl = (chunk,fs) => `<table style="border-collapse:collapse;flex:1;min-width:0;font-size:${fs}"><thead><tr style="text-align:left;color:#6b7280;font-size:.66rem;text-transform:uppercase"><th style="padding:2px 6px">Cliente</th><th style="padding:2px 6px">Remito(s)</th><th style="padding:2px 6px;text-align:center">Bultos</th></tr></thead><tbody>${chunk.map(r=>`<tr style="border-top:1px solid #eef0f4"><td style="padding:3px 6px;font-weight:700">${rEsc(r[1])}</td><td style="padding:3px 6px;white-space:nowrap" class="mono">${String(r[2]||'').split(',').map(x=>rEsc(x.replace('-',' - '))).join('<br>')}</td><td style="padding:3px 6px;text-align:center;font-weight:800">${rEsc(r[3])}</td></tr>`).join('')}</tbody></table>`;
+    const draw = (cols,fs) => {
+      const per = Math.ceil(rows.length / cols), parts = [];
+      for(let k=0;k<rows.length;k+=per) parts.push(rows.slice(k,k+per));
+      pop.innerHTML = `<div style="font-weight:800;margin-bottom:6px;font-size:1.1rem">📋 Hoja de ruta ${rEsc(d.hr||'')}${d.t?' · '+rEsc(d.t):''}${d.s?' · '+rEsc(d.s):''}</div>
+        <div style="display:flex;gap:18px;align-items:flex-start">${parts.map(c=>tbl(c,fs)).join('')}</div>
+        <div style="text-align:right;font-weight:800;margin-top:6px;font-size:1.1rem">Total bultos: ${rEsc(d.n)}</div>`;
+      const w = cols===1 ? 760 : Math.min(window.innerWidth - 24, cols*460);
+      pop.style.maxWidth = w+'px'; pop.style.width = cols===1 ? '' : w+'px';
+    };
+    const tries = [[1,'.95rem'],[2,'.95rem'],[3,'.9rem'],[4,'.85rem'],[4,'.75rem'],[4,'.65rem']];
+    for(const [c,fs] of tries){ draw(c,fs); if(pop.offsetHeight <= window.innerHeight - 24) break; }
+    pop.style.visibility = '';
+  } else pop.style.width = '';
   pop.style.display = 'block';
   hrHoverMove(ev);
 }
