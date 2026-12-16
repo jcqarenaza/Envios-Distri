@@ -630,7 +630,7 @@ tr.row-warn{background:rgba(138,106,10,.05)}
           <div style="font-size:.95rem;color:#8791A3">Monitor de envíos en tiempo real</div>
         </div>
         <div id="tv-search-box" style="position:relative;flex:1;min-width:260px;max-width:420px">
-          <input id="tv-q" type="text" inputmode="numeric" autocomplete="off" placeholder="🔍 Buscar remito o N° interno" oninput="tvSearch()" style="width:100%;box-sizing:border-box;padding:12px 44px 12px 18px;border:1.5px solid #D6E0F0;border-radius:999px;font-family:'JetBrains Mono',monospace;font-size:1.05rem;color:#1F2A44;background:#fff;outline:none"/>
+          <input id="tv-q" type="text" inputmode="numeric" autocomplete="off" placeholder="🔍 Buscar N° de remito (interno)" oninput="tvSearch()" style="width:100%;box-sizing:border-box;padding:12px 44px 12px 18px;border:1.5px solid #D6E0F0;border-radius:999px;font-family:'JetBrains Mono',monospace;font-size:1.05rem;color:#1F2A44;background:#fff;outline:none"/>
           <button id="tv-q-x" onclick="tvSearchClear()" style="display:none;position:absolute;right:8px;top:50%;transform:translateY(-50%);width:30px;height:30px;border-radius:50%;border:none;background:#EEF2F9;color:#5A6478;cursor:pointer;font-size:.95rem">✕</button>
           <div id="tv-res" style="display:none;position:fixed;left:44px;right:44px;top:112px;max-height:calc(100vh - 140px);overflow:auto;background:#fff;border:1.5px solid #D6E0F0;border-radius:18px;box-shadow:0 18px 50px rgba(20,40,90,.25);padding:18px 22px;z-index:9004"></div>
         </div>
@@ -794,7 +794,7 @@ tr.row-warn{background:rgba(138,106,10,.05)}
 // ═══════════════════════════════════════════
 // CONSTANTES
 // ═══════════════════════════════════════════
-const APP_VERSION = '20261216.1030'; // ← generado automáticamente por Claude al crear el archivo (YYYYMMDD.HHMM)
+const APP_VERSION = '20261216.1040'; // ← generado automáticamente por Claude al crear el archivo (YYYYMMDD.HHMM)
 const GAS_URL = 'https://script.google.com/macros/s/AKfycbwAhNnv4KL8J36WQ8wzqXWtXqFhTTJFuweFY2oMtdJVmNoZ_AI3DFGt5MQU8ioH7UYF/exec';
 const DEPOTS  = ['Pico','MDP','Bs As','Rosario'];
 const ROUTE_DEFS = [
@@ -3059,7 +3059,7 @@ function tvSearch(){
   x.style.display=digits?'':'none';
   clearTimeout(_tvQTimer);
   const q=digits.replace(/^0+/,'');
-  if(q.length<2){ res.style.display='none'; res.innerHTML=''; return; }
+  if(q.length<3){ res.style.display='none'; res.innerHTML=''; return; }
   _tvQTimer=setTimeout(tvSearchClear, 120000);   // en la tele: se limpia solo a los 2 min sin tocar nada
   const numOf=e=>String(e.remito||'').split('-').pop().replace(/\D/g,'').replace(/^0+/,'');
   // remitos "internos" = los de cada cliente dentro de la hoja de ruta (ej. 5 - 332754)
@@ -3070,7 +3070,7 @@ function tvSearch(){
     return hit;
   };
   const ord={pendiente:0,preparado:1,recibido:2};
-  const found=envios.map(e=>({e, ext:numOf(e).includes(q), hit:intHits(e.id)})).filter(m=>m.ext||m.hit.size)
+  const found=envios.map(e=>({e, hit:intHits(e.id)})).filter(m=>m.hit.size)
     .sort((a,b)=>((b.hit.size>0)-(a.hit.size>0))||(numOf(b.e).endsWith(q)-numOf(a.e).endsWith(q))||((ord[a.e.estado]||0)-(ord[b.e.estado]||0))||String(b.e.fecha||'').localeCompare(String(a.e.fecha||'')))
     .slice(0,5);
   const ESTL={pendiente:['En tránsito','#DCE8FF','#1a3c78'],preparado:['Preparado','#F7E6B0','#8A6A0A'],recibido:['Recibido','#CBEFDD','#1F8A60']};
@@ -3093,7 +3093,7 @@ function tvSearch(){
       <tbody>${rows.map((r,ix)=>`<tr style="border-top:1px solid #EEF2F9${m.hit.has(ix)?';background:#FFF6D6':''}"><td style="padding:5px 8px;font-weight:700">${rEsc(r[1])}</td><td style="padding:5px 8px;white-space:nowrap;font-family:'JetBrains Mono',monospace">${String(r[2]||'').split(',').map(z=>rEsc(z.replace('-',' - '))).join('<br>')}</td><td style="padding:5px 8px;text-align:center;font-weight:700">${rEsc(r[3])}</td></tr>`).join('')}</tbody></table>
       <div style="text-align:right;font-weight:800;margin-top:8px;font-size:1.15rem">Total bultos: ${rEsc(d.n)}</div></div>`;
   };
-  res.innerHTML = found.length ? found.map(card).join('') : `<div style="padding:18px 0;color:#8791A3;font-size:1.15rem;text-align:center">No encontré "${rEsc(digits)}" ni en remitos de envío ni en las hojas de ruta</div>`;
+  res.innerHTML = found.length ? found.map(card).join('') : `<div style="padding:18px 0;color:#8791A3;font-size:1.15rem;text-align:center">No encontré "${rEsc(digits)}" en ninguna hoja de ruta</div>`;
   res.style.display='block';
 }
 
