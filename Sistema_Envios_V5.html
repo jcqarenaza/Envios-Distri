@@ -669,12 +669,35 @@ tr.row-warn{background:rgba(138,106,10,.05)}
 <div class="mo" id="mo-etq" style="z-index:500">
   <div class="modal" style="width:560px;max-width:96vw">
     <div class="confirm-title">🏷️ Imprimir etiquetas</div>
+    <div style="display:flex;gap:6px;margin-bottom:12px" id="et-modes">
+      <button type="button" id="et-m-code" class="btn bs" onclick="etqSetMode('code')" style="flex:1">🔢 Código</button>
+      <button type="button" id="et-m-img" class="btn bg" onclick="etqSetMode('img')" style="flex:1">🖼️ Imagen</button>
+    </div>
     <div id="et-dep-wrap" style="margin-bottom:10px"><div style="font-size:.72rem;font-weight:700;color:var(--text2);text-transform:uppercase;letter-spacing:.4px;margin-bottom:5px">Sucursal</div>
       <select id="et-dep" onchange="etqPreview()" style="width:100%;padding:9px 11px;border:1.5px solid var(--border);border-radius:10px;font-size:.88rem;font-family:inherit"></select></div>
+    <div id="et-code-wrap">
     <div style="font-size:.72rem;font-weight:700;color:var(--text2);text-transform:uppercase;letter-spacing:.4px;margin-bottom:5px">Código o texto</div>
     <input type="text" id="et-code" maxlength="30" oninput="this.value=etqClean(this.value);etqPreview()" onkeydown="if(event.key==='Enter')confirmEtq()" placeholder="Ej: FRI334318MM" style="width:100%;padding:10px 12px;border:1.5px solid var(--border);border-radius:10px;font-size:1rem;font-family:'JetBrains Mono',monospace;margin-bottom:10px"/>
+    </div>
+    <div id="et-img-wrap" style="display:none;margin-bottom:10px">
+      <label class="btn bg" style="cursor:pointer;display:inline-flex;margin-bottom:8px">📁 Elegir imagen<input type="file" id="et-file" accept="image/*" style="display:none" onchange="etqImgLoad(this)"></label>
+      <span id="et-file-name" style="font-size:.8rem;color:var(--text3);margin-left:6px"></span>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:8px">
+        <div><div style="font-size:.72rem;font-weight:700;color:var(--text2);text-transform:uppercase;letter-spacing:.4px;margin-bottom:5px">Ajuste</div>
+          <select id="et-fit" onchange="etqPreview()" style="width:100%;padding:9px 11px;border:1.5px solid var(--border);border-radius:10px;font-size:.88rem;font-family:inherit"><option value="fit">Entra completa</option><option value="fill">Llenar (recorta)</option><option value="stretch">Estirar</option></select></div>
+        <div><div style="font-size:.72rem;font-weight:700;color:var(--text2);text-transform:uppercase;letter-spacing:.4px;margin-bottom:5px">Blanco y negro</div>
+          <select id="et-bw" onchange="etqPreview()" style="width:100%;padding:9px 11px;border:1.5px solid var(--border);border-radius:10px;font-size:.88rem;font-family:inherit"><option value="thr">Nítido (logos, texto)</option><option value="dit">Tramado (fotos)</option></select></div>
+      </div>
+      <label style="display:flex;align-items:center;gap:8px;font-size:.84rem;font-weight:600;margin-bottom:8px;cursor:pointer"><input type="checkbox" id="et-stamp" checked onchange="etqPreview()"> Poner la inicial del depósito (izquierda) y el logo (derecha) arriba, encima de la imagen</label>
+      <div style="display:grid;grid-template-columns:1fr auto;gap:10px;align-items:end">
+        <div><div style="font-size:.72rem;font-weight:700;color:var(--text2);text-transform:uppercase;letter-spacing:.4px;margin-bottom:5px">Oscuridad <span id="et-thr-v" style="font-weight:400;color:var(--text3)"></span></div>
+          <input type="range" id="et-thr" min="60" max="220" value="150" oninput="etqPreview()" style="width:100%"></div>
+        <button type="button" class="btn bg" onclick="etqImgRotate()" title="Girar 90°">↻ Girar</button>
+      </div>
+      <div style="font-size:.74rem;color:var(--text3);margin-top:6px">La imagen se adapta a 55 x 44 mm sobre fondo blanco. Se imprime desde esta PC (no pasa por la cola); si no hay QZ se abre el diálogo del navegador.</div>
+    </div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px">
-      <div><div style="font-size:.72rem;font-weight:700;color:var(--text2);text-transform:uppercase;letter-spacing:.4px;margin-bottom:5px">Cantidad del artículo</div>
+      <div id="et-cant-wrap"><div style="font-size:.72rem;font-weight:700;color:var(--text2);text-transform:uppercase;letter-spacing:.4px;margin-bottom:5px">Cantidad del artículo</div>
         <input type="number" id="et-cant" min="1" oninput="etqPreview()" style="width:100%;padding:10px 12px;border:1.5px solid var(--border);border-radius:10px;font-size:1rem"/></div>
       <div><div style="font-size:.72rem;font-weight:700;color:var(--text2);text-transform:uppercase;letter-spacing:.4px;margin-bottom:5px">Etiquetas a imprimir</div>
         <input type="number" id="et-copias" min="1" max="500" style="width:100%;padding:10px 12px;border:1.5px solid var(--border);border-radius:10px;font-size:1rem"/></div>
@@ -794,7 +817,7 @@ tr.row-warn{background:rgba(138,106,10,.05)}
 // ═══════════════════════════════════════════
 // CONSTANTES
 // ═══════════════════════════════════════════
-const APP_VERSION = '20261216.1610'; // ← generado automáticamente por Claude al crear el archivo (YYYYMMDD.HHMM)
+const APP_VERSION = '20261216.1735'; // ← generado automáticamente por Claude al crear el archivo (YYYYMMDD.HHMM)
 const GAS_URL = 'https://script.google.com/macros/s/AKfycbwAhNnv4KL8J36WQ8wzqXWtXqFhTTJFuweFY2oMtdJVmNoZ_AI3DFGt5MQU8ioH7UYF/exec';
 const DEPOTS  = ['Pico','MDP','Bs As','Rosario'];
 const ROUTE_DEFS = [
@@ -3857,6 +3880,7 @@ function etqCalibBody(p){
 }
 function etqBody(p){
   if(p.calib) return etqCalibBody(p);
+  if(p.img) return `<div style="width:55mm;height:44mm;background:#fff"><img src="${p.img}" alt="" style="width:55mm;height:44mm;display:block;image-rendering:pixelated"/></div>`;
   const n = p.code.length;
   const ls = n>12 ? 0 : 0.3;                           // mm entre letras
   // achica la letra hasta que el texto entre SIEMPRE en una línea (ancho útil 50 mm)
@@ -3873,6 +3897,13 @@ function etqDoc(p, copies){
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Etiqueta</title><style>@page{size:55mm 44mm;margin:0}html,body{width:55mm;background:#fff}${ETQ_CSS}</style></head><body>${body}</body></html>`;
 }
 async function etqPng(p, dep){
+  if(p.img){   // imagen ya en blanco y negro a 440x352: se dibuja tal cual, sin pasar por HTML (así no pierde definición)
+    const im = new Image(); await new Promise((res,rej)=>{ im.onload=res; im.onerror=()=>rej(new Error('No se pudo leer la imagen')); im.src=p.img; });
+    const cw=440, ch=352, ox=Math.max(0,Math.round(printOff('_etx',dep)*8)), oy=Math.max(0,Math.round(printOff('_ety',dep)*8));
+    const cv=document.createElement('canvas'); cv.width=cw+ox; cv.height=ch+oy;
+    const cx=cv.getContext('2d'); cx.fillStyle='#fff'; cx.fillRect(0,0,cv.width,cv.height); cx.imageSmoothingEnabled=false; cx.drawImage(im,ox,oy,cw,ch);
+    return cv.toDataURL('image/png').split(',')[1];
+  }
   const W = 207.87, H = 166.3;                       // 55 x 44 mm en px CSS
   const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="'+W+'" height="'+H+'"><foreignObject x="0" y="0" width="'+W+'" height="'+H+'">'
     + '<div xmlns="http://www.w3.org/1999/xhtml" style="width:55mm;height:44mm;background:#fff"><style>'+ETQ_CSS+'</style>'+etqBody(p)+'</div></foreignObject></svg>';
@@ -3916,6 +3947,12 @@ async function etqEnqueue(p, depot, copies){
   toast('📨 '+copies+' etiqueta(s) enviada(s) a la impresora de '+depot);
 }
 async function etqPrint(p, depot, copies, via){
+  if(p.img){   // las imágenes no viajan por la cola (es muy pesada): directo desde esta PC
+    if(isMobileDevice() || !qzSignActive() || !_printers[depot+'|et']){ etqBrowserPrint(p, copies); return; }
+    try{ await etqPrintQz(_printers[depot+'|et'], p, copies, depot); toast('🏷️ '+copies+' etiqueta(s) enviada(s) a '+_printers[depot+'|et']); }
+    catch(err){ console.warn('[QZ etiquetas img]', err); toast('⚠ QZ Tray no disponible — uso el diálogo del navegador'); etqBrowserPrint(p, copies); }
+    return;
+  }
   if(isMobileDevice() || via==='cola' || !qzSignActive()){ await etqEnqueue(p, depot, copies); return; }
   const name = _printers[depot+'|et'];
   if(!name){ toast('Sin impresora de etiquetas para '+depot+' — uso el diálogo del navegador'); etqBrowserPrint(p, copies); return; }
@@ -3928,9 +3965,69 @@ async function etqPrint(p, depot, copies, via){
     etqBrowserPrint(p, copies);
   }
 }
+let _etqMode = 'code', _etqImg = null, _etqRot = 0;
+function etqSetMode(m){
+  _etqMode = m;
+  document.getElementById('et-m-code').className = 'btn ' + (m==='code'?'bs':'bg');
+  document.getElementById('et-m-img').className  = 'btn ' + (m==='img'?'bs':'bg');
+  document.getElementById('et-code-wrap').style.display = m==='code' ? '' : 'none';
+  document.getElementById('et-img-wrap').style.display  = m==='img' ? '' : 'none';
+  document.getElementById('et-cant-wrap').style.display = m==='code' ? '' : 'none';
+  document.getElementById('et-via-wrap').style.display  = (m==='img' || isMobileDevice() || !qzSignActive()) ? 'none' : '';
+  etqPreview();
+}
+function etqImgLoad(inp){
+  const f = inp.files && inp.files[0]; if(!f) return;
+  const url = URL.createObjectURL(f), im = new Image();
+  im.onload = ()=>{ _etqImg = im; _etqRot = 0; document.getElementById('et-file-name').textContent = f.name; etqPreview(); };
+  im.onerror = ()=>{ toast('❌ No se pudo leer esa imagen'); };
+  im.src = url;
+}
+function etqImgRotate(){ _etqRot = (_etqRot+90)%360; etqPreview(); }
+// Adapta la imagen a 440 x 352 puntos (55 x 44 mm a 8 puntos/mm), fondo blanco, y la pasa a blanco y negro puro
+let _etqLogo = null; try{ _etqLogo = new Image(); _etqLogo.src = ETQ_J; }catch(e){}
+function etqImgRender(ini){
+  if(!_etqImg) return '';
+  const CW=440, CH=352, cv=document.createElement('canvas'); cv.width=CW; cv.height=CH;
+  const cx=cv.getContext('2d'); cx.fillStyle='#fff'; cx.fillRect(0,0,CW,CH); cx.imageSmoothingEnabled=true; cx.imageSmoothingQuality='high';
+  const rot=_etqRot%180!==0, sw=rot?_etqImg.naturalHeight:_etqImg.naturalWidth, sh=rot?_etqImg.naturalWidth:_etqImg.naturalHeight;
+  const fit=document.getElementById('et-fit').value;
+  const stamp = document.getElementById('et-stamp').checked && !!ini;
+  const y0 = 0, AH = CH;                                  // la imagen ocupa siempre toda la etiqueta; la inicial y el logo van ENCIMA, arriba
+  let dw=CW, dh=AH;
+  if(fit!=='stretch'){ const k = fit==='fill' ? Math.max(CW/sw,AH/sh) : Math.min(CW/sw,AH/sh); dw=sw*k; dh=sh*k; }
+  cx.save(); cx.beginPath(); cx.rect(0,y0,CW,AH); cx.clip();
+  cx.translate(CW/2,y0+AH/2); cx.rotate(_etqRot*Math.PI/180);
+  const iw=rot?dh:dw, ih=rot?dw:dh; cx.drawImage(_etqImg,-iw/2,-ih/2,iw,ih); cx.restore();
+  if(stamp){   // inicial (izquierda) y logo (derecha) encima de la imagen: SIEMPRE blancos con contorno negro (sobre fondo negro se ve el blanco; sobre fondo blanco, el contorno)
+    cx.textBaseline='middle'; cx.textAlign='left'; cx.font='900 52px Arial, Helvetica, sans-serif'; cx.lineJoin='round';
+    cx.lineWidth=9; cx.strokeStyle='#000'; cx.strokeText(ini,16,34); cx.fillStyle='#fff'; cx.fillText(ini,16,34);
+    if(_etqLogo && _etqLogo.complete && _etqLogo.naturalWidth){
+      const lh=46, lw=Math.round(lh*_etqLogo.naturalWidth/_etqLogo.naturalHeight), lx=CW-16-lw, ly=10, pad=6;
+      const m=document.createElement('canvas'); m.width=lw; m.height=lh; const mx=m.getContext('2d'); mx.drawImage(_etqLogo,0,0,lw,lh);
+      const md=mx.getImageData(0,0,lw,lh), q=md.data;
+      for(let k=0;k<q.length;k+=4){ const l=q[k]*0.3+q[k+1]*0.59+q[k+2]*0.11, al=Math.min(q[k+3], l<128?255:0); q[k]=q[k+1]=q[k+2]=0; q[k+3]=al; }
+      mx.putImageData(md,0,0);                                   // m = silueta del logo (negra sobre transparente)
+      for(let t=0;t<24;t++){ const an=t/24*Math.PI*2; cx.drawImage(m, lx+Math.cos(an)*4, ly+Math.sin(an)*4); }   // contorno negro
+      const w=document.createElement('canvas'); w.width=lw; w.height=lh; const wx=w.getContext('2d'); wx.drawImage(m,0,0); wx.globalCompositeOperation='source-in'; wx.fillStyle='#fff'; wx.fillRect(0,0,lw,lh);
+      cx.drawImage(w,lx,ly);                                     // relleno blanco
+    }
+  }
+  const id=cx.getImageData(0,0,CW,CH), d=id.data, thr=parseInt(document.getElementById('et-thr').value)||150, g=new Float32Array(CW*CH);
+  for(let i=0,j=0;i<d.length;i+=4,j++) g[j]=d[i]*0.3+d[i+1]*0.59+d[i+2]*0.11;
+  if(document.getElementById('et-bw').value==='dit'){          // tramado Floyd–Steinberg (fotos); "oscuridad" mueve el punto medio
+    const mid = 255 - thr + 105;
+    for(let y=0;y<CH;y++) for(let x=0;x<CW;x++){ const i=y*CW+x, o=g[i], n=o<mid?0:255, e=o-n; g[i]=n;
+      if(x+1<CW) g[i+1]+=e*7/16; if(y+1<CH){ if(x>0) g[i+CW-1]+=e*3/16; g[i+CW]+=e*5/16; if(x+1<CW) g[i+CW+1]+=e/16; } }
+  } else { for(let i=0;i<g.length;i++) g[i]=g[i]<thr?0:255; }
+  for(let i=0,j=0;i<d.length;i+=4,j++){ const v=g[j]<128?0:255; d[i]=d[i+1]=d[i+2]=v; d[i+3]=255; }
+  cx.putImageData(id,0,0);
+  return cv.toDataURL('image/png');
+}
 function etqValues(){
   const isAdmin = currentUser.role==='admin';
   const depot = isAdmin ? document.getElementById('et-dep').value : currentUser.depot;
+  if(_etqMode==='img') return { depot, copies: Math.max(1, Math.min(500, parseInt(document.getElementById('et-copias').value)||1)), p:{ ini:'', code:'imagen', cant:1, img: etqImgRender(ETQ_INI[depot]||String(depot||'?').charAt(0).toUpperCase()) } };
   return {
     depot, copies: Math.max(1, Math.min(500, parseInt(document.getElementById('et-copias').value)||1)),
     p: { ini: ETQ_INI[depot]||String(depot||'?').charAt(0).toUpperCase(),
@@ -3949,6 +4046,12 @@ function etqPreview(){
   etqDestHint();
   const v = etqValues();
   const warn = document.getElementById('et-warn');
+  if(_etqMode==='img'){
+    document.getElementById('et-thr-v').textContent = '';
+    warn.textContent='';
+    document.getElementById('et-frame').srcdoc = v.p.img ? etqDoc(v.p, 1).replace('<style>','<style>html,body{margin:0!important;padding:0;overflow:hidden!important}') : '';
+    etqFitPreview(); return;
+  }
   if(!v.p.code){ document.getElementById('et-frame').srcdoc = ''; warn.textContent=''; return; }
   // Vista previa: sin márgenes ni barras de scroll, y escalada para que entre siempre en el recuadro (sin importar el tamaño de la ventana)
   document.getElementById('et-frame').srcdoc = etqDoc(v.p, 1).replace('<style>','<style>html,body{margin:0!important;padding:0;overflow:hidden!important}');
@@ -3965,18 +4068,20 @@ function openEtq(){
   let via = ''; try{ via = localStorage.getItem('dl_etq_via_'+currentUser.role) || ''; }catch(e){}
   document.getElementById('et-via').value = via || (isAdmin ? 'cola' : 'qz');
   document.getElementById('et-code').value = ''; document.getElementById('et-cant').value = '1'; document.getElementById('et-copias').value = '1';
+  _etqImg = null; _etqRot = 0; document.getElementById('et-file').value=''; document.getElementById('et-file-name').textContent='';
   document.getElementById('mo-etq').classList.add('open');
-  etqPreview();
+  etqSetMode('code');
   setTimeout(()=>document.getElementById('et-code').focus(), 100);
 }
 function closeEtq(){ document.getElementById('mo-etq').classList.remove('open'); }
 async function confirmEtq(){
   const v = etqValues();
-  if(!v.p.code){ toast('Escribí el código o texto de la etiqueta'); return; }
+  if(_etqMode==='img' && !v.p.img){ toast('Elegí primero una imagen'); return; }
+  if(_etqMode!=='img' && !v.p.code){ toast('Escribí el código o texto de la etiqueta'); return; }
   const btn = document.getElementById('et-ok'); btn.disabled = true; btn.textContent = 'Imprimiendo...';
   const via = document.getElementById('et-via').value;
   try{ localStorage.setItem('dl_etq_via_'+currentUser.role, via); }catch(e){}
-  try{ await etqPrint(v.p, v.depot, v.copies, via); const ec=document.getElementById('et-code'); if(ec){ ec.focus(); ec.select(); } }   // la ventana queda abierta para seguir imprimiendo
+  try{ await etqPrint(v.p, v.depot, v.copies, via); const ec=document.getElementById('et-code'); if(ec && _etqMode!=='img'){ ec.focus(); ec.select(); } }   // la ventana queda abierta para seguir imprimiendo
   catch(err){ toast('❌ '+(err.message||err)); }
   finally{ btn.disabled=false; btn.textContent='🏷️ Imprimir'; }
 }
