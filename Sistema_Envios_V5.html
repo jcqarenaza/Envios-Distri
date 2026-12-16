@@ -817,7 +817,7 @@ tr.row-warn{background:rgba(138,106,10,.05)}
 // ═══════════════════════════════════════════
 // CONSTANTES
 // ═══════════════════════════════════════════
-const APP_VERSION = '20261216.1750'; // ← generado automáticamente por Claude al crear el archivo (YYYYMMDD.HHMM)
+const APP_VERSION = '20261216.1805'; // ← generado automáticamente por Claude al crear el archivo (YYYYMMDD.HHMM)
 const GAS_URL = 'https://script.google.com/macros/s/AKfycbwAhNnv4KL8J36WQ8wzqXWtXqFhTTJFuweFY2oMtdJVmNoZ_AI3DFGt5MQU8ioH7UYF/exec';
 const DEPOTS  = ['Pico','MDP','Bs As','Rosario'];
 const ROUTE_DEFS = [
@@ -847,7 +847,7 @@ async function gasPost(action, extra={}){
   url.searchParams.set('usuario',  u.id);
   url.searchParams.set('password', u._pass);
   url.searchParams.set('data',     JSON.stringify(extra));
-  console.log('[GAS url]', action, 'usuario='+u.id, 'pass='+u._pass);
+  console.log('[GAS url]', action, 'usuario='+u.id);
   const res = await fetch(url.toString(), { method:'GET', redirect:'follow' });
   const txt = await res.text();
   console.log('[GAS resp]', action, txt.slice(0,300));
