@@ -630,7 +630,7 @@ tr.row-warn{background:rgba(138,106,10,.05)}
           <div style="font-size:.95rem;color:#8791A3">Monitor de envíos en tiempo real</div>
         </div>
         <div id="tv-search-box" style="position:relative;flex:1;min-width:260px;max-width:420px">
-          <input id="tv-q" type="text" inputmode="numeric" autocomplete="off" placeholder="🔍 Buscar remito (sin punto de venta)" oninput="tvSearch()" style="width:100%;box-sizing:border-box;padding:12px 44px 12px 18px;border:1.5px solid #D6E0F0;border-radius:999px;font-family:'JetBrains Mono',monospace;font-size:1.05rem;color:#1F2A44;background:#fff;outline:none"/>
+          <input id="tv-q" type="text" inputmode="numeric" autocomplete="off" placeholder="🔍 Buscar remito o N° interno" oninput="tvSearch()" style="width:100%;box-sizing:border-box;padding:12px 44px 12px 18px;border:1.5px solid #D6E0F0;border-radius:999px;font-family:'JetBrains Mono',monospace;font-size:1.05rem;color:#1F2A44;background:#fff;outline:none"/>
           <button id="tv-q-x" onclick="tvSearchClear()" style="display:none;position:absolute;right:8px;top:50%;transform:translateY(-50%);width:30px;height:30px;border-radius:50%;border:none;background:#EEF2F9;color:#5A6478;cursor:pointer;font-size:.95rem">✕</button>
           <div id="tv-res" style="display:none;position:fixed;left:44px;right:44px;top:112px;max-height:calc(100vh - 140px);overflow:auto;background:#fff;border:1.5px solid #D6E0F0;border-radius:18px;box-shadow:0 18px 50px rgba(20,40,90,.25);padding:18px 22px;z-index:9004"></div>
         </div>
@@ -794,7 +794,7 @@ tr.row-warn{background:rgba(138,106,10,.05)}
 // ═══════════════════════════════════════════
 // CONSTANTES
 // ═══════════════════════════════════════════
-const APP_VERSION = '20261216.1015'; // ← generado automáticamente por Claude al crear el archivo (YYYYMMDD.HHMM)
+const APP_VERSION = '20261216.1030'; // ← generado automáticamente por Claude al crear el archivo (YYYYMMDD.HHMM)
 const GAS_URL = 'https://script.google.com/macros/s/AKfycbwAhNnv4KL8J36WQ8wzqXWtXqFhTTJFuweFY2oMtdJVmNoZ_AI3DFGt5MQU8ioH7UYF/exec';
 const DEPOTS  = ['Pico','MDP','Bs As','Rosario'];
 const ROUTE_DEFS = [
@@ -3052,6 +3052,7 @@ function tvSearchClear(){
   clearTimeout(_tvQTimer);
 }
 function tvSearch(){
+  try{ hrHoverOff(); }catch(e){}
   const qEl=document.getElementById('tv-q'), res=document.getElementById('tv-res'), x=document.getElementById('tv-q-x');
   const digits=String(qEl.value||'').replace(/\D/g,'');
   qEl.value=digits;                              // solo números
@@ -3061,28 +3062,38 @@ function tvSearch(){
   if(q.length<2){ res.style.display='none'; res.innerHTML=''; return; }
   _tvQTimer=setTimeout(tvSearchClear, 120000);   // en la tele: se limpia solo a los 2 min sin tocar nada
   const numOf=e=>String(e.remito||'').split('-').pop().replace(/\D/g,'').replace(/^0+/,'');
+  // remitos "internos" = los de cada cliente dentro de la hoja de ruta (ej. 5 - 332754)
+  const intHits = id=>{
+    const h=_hojas[id], rows=(h&&h.d&&h.d.r)||[], hit=new Set();
+    if(q.length<3) return hit;
+    rows.forEach((r,ix)=>{ if(String(r[2]||'').split(',').some(z=>{ const p=z.trim(), n=p.split('-').pop().replace(/\D/g,''); return n.includes(q) || p.replace(/\D/g,'').includes(q); })) hit.add(ix); });
+    return hit;
+  };
   const ord={pendiente:0,preparado:1,recibido:2};
-  const found=envios.filter(e=>numOf(e).includes(q))
-    .sort((a,b)=>(numOf(b).endsWith(q)-numOf(a).endsWith(q))||((ord[a.estado]||0)-(ord[b.estado]||0))||String(b.fecha||'').localeCompare(String(a.fecha||'')))
+  const found=envios.map(e=>({e, ext:numOf(e).includes(q), hit:intHits(e.id)})).filter(m=>m.ext||m.hit.size)
+    .sort((a,b)=>((b.hit.size>0)-(a.hit.size>0))||(numOf(b.e).endsWith(q)-numOf(a.e).endsWith(q))||((ord[a.e.estado]||0)-(ord[b.e.estado]||0))||String(b.e.fecha||'').localeCompare(String(a.e.fecha||'')))
     .slice(0,5);
   const ESTL={pendiente:['En tránsito','#DCE8FF','#1a3c78'],preparado:['Preparado','#F7E6B0','#8A6A0A'],recibido:['Recibido','#CBEFDD','#1F8A60']};
-  const card=e=>{
-    const [el,bg,fg]=ESTL[e.estado]||['','#eee','#333'];
+  const fmtInt=v=>String(v||'').split(',').map(z=>rEsc(z.trim().replace('-',' - '))).join(' · ');
+  const card=m=>{
+    const e=m.e, [el,bg,fg]=ESTL[e.estado]||['','#eee','#333'];
     const h=_hojas[e.id], d=h&&h.d, rows=(d&&d.r)||[];
     const mod=e.modalidad?`${rEsc(e.modalidad)} ×${normCant(e.cantidad)}`:'';
     const head=`<div style="display:flex;flex-wrap:wrap;align-items:center;gap:14px;margin-bottom:10px">
+      <span style="font-size:.85rem;color:#8791A3;font-weight:700;text-transform:uppercase">${m.hit.size?'Viaja en el envío':'Envío'}</span>
       <span style="font-family:'JetBrains Mono',monospace;font-weight:700;font-size:1.5rem;color:#1a3c78">${rEsc(e.remito)}</span>
       <span style="padding:4px 12px;border-radius:999px;font-weight:700;font-size:.9rem;background:${bg};color:${fg}">${el}</span>
       <span style="font-size:1.05rem">${rEsc(e.origen)} → ${rEsc(e.destino)}</span>
       <span style="color:#5A6478;font-size:1.05rem">${rEsc(e.transporte||'')}${mod?' · '+mod:''}</span></div>`;
     if(!d) return `<div style="padding:16px 0;border-top:1px solid #EEF2F9">${head}<div style="color:#8791A3;font-size:1.05rem">Este remito no tiene hoja de ruta cargada.</div></div>`;
-    return `<div style="padding:16px 0;border-top:1px solid #EEF2F9">${head}
+    const hitBox = m.hit.size ? `<div style="background:#FFF6D6;border:1.5px solid #F0D98A;border-radius:14px;padding:12px 16px;margin-bottom:12px">${[...m.hit].map(ix=>{const r=rows[ix];return `<div style="display:flex;flex-wrap:wrap;gap:6px 22px;align-items:baseline;font-size:1.25rem"><b>${rEsc(r[1])}</b><span style="font-family:'JetBrains Mono',monospace;font-weight:700;color:#8A6A0A">${fmtInt(r[2])}</span><span>${rEsc(r[3])} bulto${Number(r[3])===1?'':'s'}</span></div>`}).join('')}</div>` : '';
+    return `<div style="padding:16px 0;border-top:1px solid #EEF2F9">${head}${hitBox}
       <div style="font-weight:700;margin-bottom:6px;font-size:1.05rem">📋 Hoja de ruta ${rEsc(d.hr||'')}${d.t?' · '+rEsc(d.t):''}${d.s?' · '+rEsc(d.s):''}</div>
       <table style="border-collapse:collapse;width:100%;font-size:1.05rem"><thead><tr style="text-align:left;color:#8791A3;font-size:.78rem;text-transform:uppercase"><th style="padding:4px 8px">Cliente</th><th style="padding:4px 8px">Remito(s)</th><th style="padding:4px 8px;text-align:center">Bultos</th></tr></thead>
-      <tbody>${rows.map(r=>`<tr style="border-top:1px solid #EEF2F9"><td style="padding:5px 8px;font-weight:700">${rEsc(r[1])}</td><td style="padding:5px 8px;white-space:nowrap;font-family:'JetBrains Mono',monospace">${String(r[2]||'').split(',').map(z=>rEsc(z.replace('-',' - '))).join('<br>')}</td><td style="padding:5px 8px;text-align:center;font-weight:700">${rEsc(r[3])}</td></tr>`).join('')}</tbody></table>
+      <tbody>${rows.map((r,ix)=>`<tr style="border-top:1px solid #EEF2F9${m.hit.has(ix)?';background:#FFF6D6':''}"><td style="padding:5px 8px;font-weight:700">${rEsc(r[1])}</td><td style="padding:5px 8px;white-space:nowrap;font-family:'JetBrains Mono',monospace">${String(r[2]||'').split(',').map(z=>rEsc(z.replace('-',' - '))).join('<br>')}</td><td style="padding:5px 8px;text-align:center;font-weight:700">${rEsc(r[3])}</td></tr>`).join('')}</tbody></table>
       <div style="text-align:right;font-weight:800;margin-top:8px;font-size:1.15rem">Total bultos: ${rEsc(d.n)}</div></div>`;
   };
-  res.innerHTML = found.length ? found.map(card).join('') : `<div style="padding:18px 0;color:#8791A3;font-size:1.15rem;text-align:center">No hay ningún remito con "${rEsc(digits)}"</div>`;
+  res.innerHTML = found.length ? found.map(card).join('') : `<div style="padding:18px 0;color:#8791A3;font-size:1.15rem;text-align:center">No encontré "${rEsc(digits)}" ni en remitos de envío ni en las hojas de ruta</div>`;
   res.style.display='block';
 }
 
