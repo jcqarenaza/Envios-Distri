@@ -794,7 +794,7 @@ tr.row-warn{background:rgba(138,106,10,.05)}
 // ═══════════════════════════════════════════
 // CONSTANTES
 // ═══════════════════════════════════════════
-const APP_VERSION = '20261216.1040'; // ← generado automáticamente por Claude al crear el archivo (YYYYMMDD.HHMM)
+const APP_VERSION = '20261216.1050'; // ← generado automáticamente por Claude al crear el archivo (YYYYMMDD.HHMM)
 const GAS_URL = 'https://script.google.com/macros/s/AKfycbwAhNnv4KL8J36WQ8wzqXWtXqFhTTJFuweFY2oMtdJVmNoZ_AI3DFGt5MQU8ioH7UYF/exec';
 const DEPOTS  = ['Pico','MDP','Bs As','Rosario'];
 const ROUTE_DEFS = [
@@ -3080,9 +3080,9 @@ function tvSearch(){
     const h=_hojas[e.id], d=h&&h.d, rows=(d&&d.r)||[];
     const mod=e.modalidad?`${rEsc(e.modalidad)} ×${normCant(e.cantidad)}`:'';
     const head=`<div style="display:flex;flex-wrap:wrap;align-items:center;gap:14px;margin-bottom:10px">
-      <span style="font-size:.85rem;color:#8791A3;font-weight:700;text-transform:uppercase">${m.hit.size?'Viaja en el envío':'Envío'}</span>
+      <span style="font-size:.85rem;color:#8791A3;font-weight:700;text-transform:uppercase">${e.estado==='recibido'?'Viajó en el envío':'Viaja en el envío'}</span>
       <span style="font-family:'JetBrains Mono',monospace;font-weight:700;font-size:1.5rem;color:#1a3c78">${rEsc(e.remito)}</span>
-      <span style="padding:4px 12px;border-radius:999px;font-weight:700;font-size:.9rem;background:${bg};color:${fg}">${el}</span>
+      <span style="padding:4px 12px;border-radius:999px;font-weight:700;font-size:.9rem;background:${bg};color:${fg}">${el}${e.estado==='recibido'&&e.fechaLlegada?' · '+rEsc(fmtDT(e.fechaLlegada)):''}</span>
       <span style="font-size:1.05rem">${rEsc(e.origen)} → ${rEsc(e.destino)}</span>
       <span style="color:#5A6478;font-size:1.05rem">${rEsc(e.transporte||'')}${mod?' · '+mod:''}</span></div>`;
     if(!d) return `<div style="padding:16px 0;border-top:1px solid #EEF2F9">${head}<div style="color:#8791A3;font-size:1.05rem">Este remito no tiene hoja de ruta cargada.</div></div>`;
