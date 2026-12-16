@@ -624,12 +624,15 @@ tr.row-warn{background:rgba(138,106,10,.05)}
     <!-- Contenido por encima de la capa bloqueadora -->
     <div style="position:relative;z-index:9002;padding:28px 44px 36px;height:100%;overflow:auto;box-sizing:border-box">
       <div style="display:flex;flex-wrap:wrap;gap:20px;justify-content:space-between;align-items:center;margin-bottom:24px">
-        <div style="display:flex;align-items:center;gap:14px">
-          <div style="width:52px;height:52px;border-radius:18px;background:#D6E6FF;display:flex;align-items:center;justify-content:center"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#1a3c78" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20 12 4l8 16z"/></svg></div>
-          <div>
-            <div style="font-family:'Outfit',sans-serif;font-weight:700;font-size:1.7rem;color:#1a3c78;letter-spacing:.02em;line-height:1.1">DISTRISUPER</div>
-            <div style="font-size:.95rem;color:#8791A3">Monitor de envíos en tiempo real</div>
-          </div>
+        <div style="display:flex;align-items:center;gap:18px">
+          <img id="tv-logo" alt="Distrisuper" style="height:58px;width:auto;display:block"/>
+          <div style="width:1px;height:40px;background:#E8ECF3"></div>
+          <div style="font-size:.95rem;color:#8791A3">Monitor de envíos en tiempo real</div>
+        </div>
+        <div id="tv-search-box" style="position:relative;flex:1;min-width:260px;max-width:420px">
+          <input id="tv-q" type="text" inputmode="numeric" autocomplete="off" placeholder="🔍 Buscar remito (sin punto de venta)" oninput="tvSearch()" style="width:100%;box-sizing:border-box;padding:12px 44px 12px 18px;border:1.5px solid #D6E0F0;border-radius:999px;font-family:'JetBrains Mono',monospace;font-size:1.05rem;color:#1F2A44;background:#fff;outline:none"/>
+          <button id="tv-q-x" onclick="tvSearchClear()" style="display:none;position:absolute;right:8px;top:50%;transform:translateY(-50%);width:30px;height:30px;border-radius:50%;border:none;background:#EEF2F9;color:#5A6478;cursor:pointer;font-size:.95rem">✕</button>
+          <div id="tv-res" style="display:none;position:fixed;left:44px;right:44px;top:112px;max-height:calc(100vh - 140px);overflow:auto;background:#fff;border:1.5px solid #D6E0F0;border-radius:18px;box-shadow:0 18px 50px rgba(20,40,90,.25);padding:18px 22px;z-index:9004"></div>
         </div>
         <div style="display:flex;gap:22px;align-items:center">
           <div style="text-align:right">
@@ -791,7 +794,7 @@ tr.row-warn{background:rgba(138,106,10,.05)}
 // ═══════════════════════════════════════════
 // CONSTANTES
 // ═══════════════════════════════════════════
-const APP_VERSION = '20261215.1940'; // ← generado automáticamente por Claude al crear el archivo (YYYYMMDD.HHMM)
+const APP_VERSION = '20261216.1015'; // ← generado automáticamente por Claude al crear el archivo (YYYYMMDD.HHMM)
 const GAS_URL = 'https://script.google.com/macros/s/AKfycbwAhNnv4KL8J36WQ8wzqXWtXqFhTTJFuweFY2oMtdJVmNoZ_AI3DFGt5MQU8ioH7UYF/exec';
 const DEPOTS  = ['Pico','MDP','Bs As','Rosario'];
 const ROUTE_DEFS = [
@@ -3022,21 +3025,65 @@ function _tvTick(){
 }
 function openTVMode(){
   document.getElementById('tv-overlay').style.display='block';
+  try{ document.getElementById('tv-logo').src = document.querySelector('.sidebar-logo img').src; }catch(e){}
+  tvSearchClear();
   renderTV();
-  loadHojas().then(()=>{ if(_tvTimer) renderTV(); });   // trae las hojas de ruta para el pasar-el-mouse
+  loadHojas().then(()=>{ if(_tvTimer){ renderTV(); if((document.getElementById('tv-q')||{}).value) tvSearch(); } });   // trae las hojas de ruta para el pasar-el-mouse
   _tvTick();
   _tvTimer = setInterval(()=>{ renderTV(); loadHojas().then(()=>{ if(_tvTimer) renderTV(); }); }, 30000);
   _tvClockTimer = setInterval(_tvTick, 1000);
   // Bloquear selección de texto completamente
   const ov = document.getElementById('tv-overlay');
-  ov.addEventListener('mousedown', e=>{ if(e.target.id!=='tv-salir') e.preventDefault(); });
-  ov.addEventListener('selectstart', e=>e.preventDefault());
+  ov.addEventListener('mousedown', e=>{ if(e.target.id!=='tv-salir' && !e.target.closest('#tv-search-box')) e.preventDefault(); });
+  ov.addEventListener('selectstart', e=>{ if(!e.target.closest || !e.target.closest('#tv-search-box')) e.preventDefault(); });
 }
 
 function closeTVMode(){
+  tvSearchClear();
   document.getElementById('tv-overlay').style.display='none';
   clearInterval(_tvTimer); clearInterval(_tvClockTimer);
   _tvTimer=null; _tvClockTimer=null;
+}
+
+let _tvQTimer=null;
+function tvSearchClear(){
+  const q=document.getElementById('tv-q'), r=document.getElementById('tv-res'), x=document.getElementById('tv-q-x');
+  if(q) q.value=''; if(r){ r.style.display='none'; r.innerHTML=''; } if(x) x.style.display='none';
+  clearTimeout(_tvQTimer);
+}
+function tvSearch(){
+  const qEl=document.getElementById('tv-q'), res=document.getElementById('tv-res'), x=document.getElementById('tv-q-x');
+  const digits=String(qEl.value||'').replace(/\D/g,'');
+  qEl.value=digits;                              // solo números
+  x.style.display=digits?'':'none';
+  clearTimeout(_tvQTimer);
+  const q=digits.replace(/^0+/,'');
+  if(q.length<2){ res.style.display='none'; res.innerHTML=''; return; }
+  _tvQTimer=setTimeout(tvSearchClear, 120000);   // en la tele: se limpia solo a los 2 min sin tocar nada
+  const numOf=e=>String(e.remito||'').split('-').pop().replace(/\D/g,'').replace(/^0+/,'');
+  const ord={pendiente:0,preparado:1,recibido:2};
+  const found=envios.filter(e=>numOf(e).includes(q))
+    .sort((a,b)=>(numOf(b).endsWith(q)-numOf(a).endsWith(q))||((ord[a.estado]||0)-(ord[b.estado]||0))||String(b.fecha||'').localeCompare(String(a.fecha||'')))
+    .slice(0,5);
+  const ESTL={pendiente:['En tránsito','#DCE8FF','#1a3c78'],preparado:['Preparado','#F7E6B0','#8A6A0A'],recibido:['Recibido','#CBEFDD','#1F8A60']};
+  const card=e=>{
+    const [el,bg,fg]=ESTL[e.estado]||['','#eee','#333'];
+    const h=_hojas[e.id], d=h&&h.d, rows=(d&&d.r)||[];
+    const mod=e.modalidad?`${rEsc(e.modalidad)} ×${normCant(e.cantidad)}`:'';
+    const head=`<div style="display:flex;flex-wrap:wrap;align-items:center;gap:14px;margin-bottom:10px">
+      <span style="font-family:'JetBrains Mono',monospace;font-weight:700;font-size:1.5rem;color:#1a3c78">${rEsc(e.remito)}</span>
+      <span style="padding:4px 12px;border-radius:999px;font-weight:700;font-size:.9rem;background:${bg};color:${fg}">${el}</span>
+      <span style="font-size:1.05rem">${rEsc(e.origen)} → ${rEsc(e.destino)}</span>
+      <span style="color:#5A6478;font-size:1.05rem">${rEsc(e.transporte||'')}${mod?' · '+mod:''}</span></div>`;
+    if(!d) return `<div style="padding:16px 0;border-top:1px solid #EEF2F9">${head}<div style="color:#8791A3;font-size:1.05rem">Este remito no tiene hoja de ruta cargada.</div></div>`;
+    return `<div style="padding:16px 0;border-top:1px solid #EEF2F9">${head}
+      <div style="font-weight:700;margin-bottom:6px;font-size:1.05rem">📋 Hoja de ruta ${rEsc(d.hr||'')}${d.t?' · '+rEsc(d.t):''}${d.s?' · '+rEsc(d.s):''}</div>
+      <table style="border-collapse:collapse;width:100%;font-size:1.05rem"><thead><tr style="text-align:left;color:#8791A3;font-size:.78rem;text-transform:uppercase"><th style="padding:4px 8px">Cliente</th><th style="padding:4px 8px">Remito(s)</th><th style="padding:4px 8px;text-align:center">Bultos</th></tr></thead>
+      <tbody>${rows.map(r=>`<tr style="border-top:1px solid #EEF2F9"><td style="padding:5px 8px;font-weight:700">${rEsc(r[1])}</td><td style="padding:5px 8px;white-space:nowrap;font-family:'JetBrains Mono',monospace">${String(r[2]||'').split(',').map(z=>rEsc(z.replace('-',' - '))).join('<br>')}</td><td style="padding:5px 8px;text-align:center;font-weight:700">${rEsc(r[3])}</td></tr>`).join('')}</tbody></table>
+      <div style="text-align:right;font-weight:800;margin-top:8px;font-size:1.15rem">Total bultos: ${rEsc(d.n)}</div></div>`;
+  };
+  res.innerHTML = found.length ? found.map(card).join('') : `<div style="padding:18px 0;color:#8791A3;font-size:1.15rem;text-align:center">No hay ningún remito con "${rEsc(digits)}"</div>`;
+  res.style.display='block';
 }
 
 function renderTV(){
