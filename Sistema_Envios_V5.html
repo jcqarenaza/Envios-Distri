@@ -820,7 +820,7 @@ tr.row-warn{background:rgba(138,106,10,.05)}
 // ═══════════════════════════════════════════
 // CONSTANTES
 // ═══════════════════════════════════════════
-const APP_VERSION = '20261217.0830'; // ← generado automáticamente por Claude al crear el archivo (YYYYMMDD.HHMM)
+const APP_VERSION = '20261218.1150'; // ← generado automáticamente por Claude al crear el archivo (YYYYMMDD.HHMM)
 const GAS_URL = 'https://script.google.com/macros/s/AKfycbwAhNnv4KL8J36WQ8wzqXWtXqFhTTJFuweFY2oMtdJVmNoZ_AI3DFGt5MQU8ioH7UYF/exec';
 const DEPOTS  = ['Pico','MDP','Bs As','Rosario'];
 const ROUTE_DEFS = [
@@ -4638,13 +4638,21 @@ async function hrUpload(inp){
     const p = parseHojaRuta(await pdfItems(file));
     const data = { hr:p.hr, d:p.despacho, s:p.salida, o:p.origen, t:p.transporte, n:p.total,
       r: p.rows.map(r=>[r.o, r.cli, r.rem.join(','), r.b]) };
+    // ¿Esta misma hoja de ruta ya está cargada en OTRO envío? (se refrescan primero las hojas por si la cargó otra PC)
+    await loadHojas();
+    const dup = Object.keys(_hojas).find(oid=>{
+      if(oid===id) return false;
+      const o=_hojas[oid]&&_hojas[oid].d, ev=envios.find(x=>x.id===oid);
+      return !!(o && ev && ((data.hr && String(o.hr||'').trim()===String(data.hr).trim()) || (data.d && String(o.d||'').trim()===String(data.d).trim())));
+    });
+    if(dup){ const ev=envios.find(x=>x.id===dup); throw new Error('Esta hoja de ruta (N° '+(data.hr||data.d)+') ya está cargada en el envío '+ev.remito+' ('+ev.origen+' → '+ev.destino+'). No se puede cargar en dos envíos.'); }
     if(encodeURIComponent(JSON.stringify(data)).length > 7000) throw new Error('La hoja de ruta tiene demasiadas entregas ('+p.rows.length+') para guardarla');
     const r = await gasPost('setHojaRuta', { id:id, data:data });
     if(!r || !r.ok) throw new Error((r&&r.error)||'No se pudo guardar (¿republicaste el Apps Script?)');
     _hojas[id] = { d:data, por:currentUser.id, en:new Date().toISOString() };
     toast('✅ Hoja de ruta cargada: '+p.rows.length+' entregas, '+p.total+' bultos');
     hrRefreshViews();
-  }catch(err){ toast('❌ '+(err.message||err)); }
+  }catch(err){ const m=String(err.message||err); if(/^Esta hoja de ruta/.test(m)) showNotif('📋 '+m,'alert',12000); toast('❌ '+(m.length>90 ? m.slice(0,88)+'…' : m)); }
   if(_hrId===id) renderHR();
 }
 function hrDelete(){
